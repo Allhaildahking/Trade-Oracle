@@ -1,61 +1,91 @@
 # Trade Oracle
 
-**A Forex market-intelligence engine built around structured, auditable trade analysis.**
+A Python-based forex market-analysis engine with a deterministic trade-validation pipeline.
 
-Trade Oracle is designed to evaluate market conditions and produce clearly defined trade opportunities. It does not connect to a broker, place orders, or manage live positions.
+Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It produces analysis and reports; it does not connect to a broker, place orders, or manage live positions.
 
-## Project status
+## Current status
 
-**Status: Foundation phase**
+Trade Oracle is a development-stage analytical engine. It has provider adapters, a six-instrument scan, Telegram reporting components, and a test suite. It is not a production trading service.
 
-The analytical foundation is being developed. Production market-data providers and broker integrations are not connected, and the project should not be treated as a live signal service.
+The repository does not include a user-facing web application, broker execution, or verified live-performance results. A passing test suite does not establish profitability.
 
-## V1 scope
+## Analysis pipeline
 
-| Area | Current design |
+1. Collect market candles and quotes across 4H, 1H, 15M, and 5M timeframes.
+2. Build fundamental context from available calendar and news data.
+3. Assess market structure, liquidity sweeps, displacement, and break-and-retest conditions.
+4. Check lower-timeframe confirmation.
+5. Construct a proposed trade and apply risk and validity checks.
+6. Return a decision such as `TRADE`, `WATCH`, `WAIT`, `NO_TRADE`, or `BLOCKED`.
+
+A no-trade result is valid. The engine should not force a setup when its conditions are not met.
+
+## Instruments
+
+The default scan covers EURUSD, GBPUSD, USDJPY, USDCHF, XAUUSD, and a sixth instrument selected from USDCAD, AUDUSD, or NZDUSD according to the configured rotation process.
+
+## Data providers
+
+The default live runner uses:
+- **Twelve Data** for candles and quotes.
+- **Finance calendar adapter** for scheduled economic events.
+- **Alpha Vantage** for market news and sentiment.
+
+Additional adapters are available for FRED, Trading Economics, and Groq. They are not all part of the default analysis path. See [Data providers](docs/data-providers.md) for details and environment variables.
+
+## Setup
+
+Requires Python 3.13 or newer.
+
+```bash
+git clone https://github.com/Allhaildahking/Trade-Oracle.git
+cd Trade-Oracle
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+On Windows PowerShell, activate the environment with:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Copy `.env.example` to `.env` and add the provider credentials you intend to use. Never commit real credentials.
+
+## Checks
+
+Run the test suite and linter from the repository root:
+
+```bash
+pytest
+ruff check .
+```
+
+## Repository layout
+
+| Path | Purpose |
 |---|---|
-| Core instruments | EURUSD, GBPUSD, USDJPY, USDCHF, XAUUSD |
-| Sixth-slot candidates | USDCAD, AUDUSD, NZDUSD |
-| Timeframe sequence | 4H → 1H → 15M → 5M |
-| Fundamental influence | 51% |
-| Technical influence | 49% |
-| Minimum risk-to-reward | 1:2.5 |
-| Take-profit | One TP per signal |
-| Trade levels | Exact entry and stop-loss |
-| News mode | Open-trade advisory before major events |
+| `backend/app/analysis/` | Analysis, decision, trade construction, and reporting logic |
+| `backend/app/data/` | Market-data and external-provider adapters |
+| `backend/app/models/` | Typed data models |
+| `backend/app/delivery/` | Telegram delivery |
+| `backend/app/backtesting/` | Technical-only historical adapter for diagnostics |
+| `backend/tests/` | Automated tests |
+| `calendar/` | Economic-calendar feed used by the project |
+| `docs/` | Technical and provider documentation |
 
-### Instrument selection
+## Important limitations
 
-The three sixth-slot candidates are evaluated under the same rules over a 1–2 week observation period. The strongest validated candidate is intended to take the sixth active slot. The remaining candidates stay in reserve.
+- No broker connection or order execution.
+- No user-facing frontend.
+- No independently verified profitability or live track record.
+- Historical diagnostics do not reproduce the full live decision pipeline, including fundamental and news filters.
+- Data availability, provider limits, and third-party service terms affect operation.
 
-### Signal lifecycle
-
-`WATCH → ACTIVE → BREAKEVEN → TP HIT / INVALIDATED / EXPIRED`
-
-A no-trade result is valid. The system should not force a setup when market conditions do not meet its criteria.
-
-## Analytical principles
-
-- **Top-down analysis:** use the higher timeframes to establish context before lower-timeframe confirmation and entry evaluation.
-- **Evidence before changes:** strategy adjustments should follow documented validation, not isolated wins or losses.
-- **Auditable decisions:** analytical outputs should be testable, versioned, and reproducible.
-- **Risk before activity:** enforce the minimum risk-to-reward requirement and allow the system to stand aside.
-- **News awareness:** account for major scheduled events and communicate relevant risk to an open-trade workflow.
-
-## Development priorities
-
-1. Build and test the core analysis pipeline.
-2. Define consistent data structures for market context and trade candidates.
-3. Validate the instrument-selection process against recorded evidence.
-4. Add reliable market-data providers.
-5. Build reporting and notification layers after the analytical foundation is stable.
-
-These are development priorities, not claims that the features are already complete.
-
-## Boundaries
-
-Trade Oracle is currently a development project. It does not provide guaranteed outcomes, execute trades, or replace independent risk management. Any future live integration will require separate testing, safeguards, and explicit controls.
+Trade Oracle is a research and analysis tool, not financial advice. Any live use requires independent validation, realistic execution-cost testing, and risk controls.
 
 ---
 
-Built by [Allhaildahking](https://github.com/Allhaildahking).
+Maintained by [Allhaildahking](https://github.com/Allhaildahking).
