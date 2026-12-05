@@ -94,7 +94,6 @@ def _build_scan(
     )
 
 
-
 def _blocked_analysis(instrument: str, reason: str) -> OracleAnalysis:
     return OracleAnalysis(
         instrument=instrument,
@@ -107,6 +106,7 @@ def _blocked_analysis(instrument: str, reason: str) -> OracleAnalysis:
         risk=None,
         reasons=(reason,),
     )
+
 
 def _assessment(analysis: OracleAnalysis) -> PairAssessment:
     trade = analysis.trade
