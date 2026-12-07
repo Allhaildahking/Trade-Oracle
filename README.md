@@ -89,3 +89,5 @@ Trade Oracle is a research and analysis tool, not financial advice. Any live use
 ---
 
 Maintained by [Allhaildahking](https://github.com/Allhaildahking).
+For 
+Software Gap
