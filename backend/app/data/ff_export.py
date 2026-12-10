@@ -17,7 +17,7 @@ from app.data.http import ProviderError, get_json
 EXPORT_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 _IMPACT = {"high": "red", "medium": "orange", "low": "yellow", "holiday": "gray"}
 _REFRESH_AFTER = timedelta(hours=1)
-_MAX_AGE = timedelta(hours=12)
+_MAX_AGE = timedelta(hours=3)
 
 
 def fetch_rows() -> list[dict]:
@@ -62,10 +62,11 @@ def write_feed(path: Path) -> int:
 
 
 class LiveCalendarProvider(FinanceCalendarProvider):
-    """Local cache of the export, refreshed hourly and refused after 12 hours."""
+    """Local cache of the export, refreshed hourly and refused after 3 hours."""
 
-    def __init__(self, cache_path: Path | str) -> None:
+    def __init__(self, cache_path: Path | str, notify=None) -> None:
         super().__init__(cache_path, max_age=_MAX_AGE)
+        self._notify = notify
         self._last_attempt: datetime | None = None
 
     def get_events(self, *, countries, start=None, end=None):
@@ -86,6 +87,8 @@ class LiveCalendarProvider(FinanceCalendarProvider):
                 write_feed(self.feed_path)
             except ProviderError as exc:
                 print(f"calendar refresh failed: {exc}", file=sys.stderr)
+                if self._notify is not None:
+                    self._notify(f"Calendar refresh failed: {exc}")
         return super().get_events(countries=countries, start=start, end=end)
 
 

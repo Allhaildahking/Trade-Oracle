@@ -45,7 +45,8 @@ def test_quiet_window_is_allowed_but_missing_calendar_is_not():
 
 def test_stale_feed_is_refused(tmp_path):
     path = tmp_path / "c.json"
-    path.write_text(json.dumps([{"currency": "USD", "scraped_at": "2020-01-01T00:00:00Z"}]))
+    path.write_text(json.dumps([{"currency": "USD", "datetime_utc": NOW.isoformat(),
+                                 "scraped_at": "2020-01-01T00:00:00Z"}]))
     provider = FinanceCalendarProvider(path, max_age=timedelta(hours=12))
     with pytest.raises(ProviderError, match="stale"):
         provider.get_events(countries=("united states",), start=NOW, end=NOW)
@@ -61,3 +62,20 @@ def test_export_rows_are_converted(monkeypatch):
     monkeypatch.setattr(ff_export, "get_json", lambda *a, **k: [{**row, "impact": "??"}])
     with pytest.raises(ProviderError):
         ff_export.fetch_rows()
+
+
+def test_event_two_hours_ahead_blocks_new_trade():
+    soon = EconomicEvent("x", "united states", "USD", "NFP", NOW + timedelta(hours=2), "red")
+    later = EconomicEvent("x", "united states", "USD", "NFP", NOW + timedelta(hours=6), "red")
+    assert check((soon,)) == "BLOCKED"
+    assert check((later,)) == "TRADE"
+
+
+def test_feed_not_covering_today_is_refused(tmp_path):
+    old = (datetime.now(UTC) - timedelta(days=9)).isoformat()
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps([{"currency": "USD", "datetime_utc": old,
+                                 "scraped_at": datetime.now(UTC).isoformat()}]))
+    with pytest.raises(ProviderError, match="cover"):
+        FinanceCalendarProvider(path, max_age=timedelta(hours=3)).get_events(
+            countries=("united states",), start=NOW, end=NOW)

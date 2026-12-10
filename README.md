@@ -2,13 +2,13 @@
 
 A Python-based forex market-analysis engine with a deterministic trade-validation pipeline.
 
-Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It produces analysis and reports; it does not connect to a broker, place orders, or manage live positions.
+Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It produces analysis and reports; it can optionally place orders on an MT5 **demo** account (see [Demo setup](docs/demo-trading-setup.md)); it never trades real-money accounts.
 
 ## Current status
 
 Trade Oracle is a development-stage analytical engine. It has provider adapters, a six-instrument scan, Telegram reporting components, and a test suite. It is not a production trading service.
 
-The repository does not include a user-facing web application, broker execution, or verified live-performance results. A passing test suite does not establish profitability.
+The repository does not include a user-facing web application or verified live-performance results. Demo order placement is untested against a live MT5 terminal. A passing test suite does not establish profitability.
 
 ## Analysis pipeline
 

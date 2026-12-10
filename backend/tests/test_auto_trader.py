@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+import json
 from types import SimpleNamespace as NS
 
 import pytest
@@ -189,3 +190,50 @@ def test_broker_only_sends_on_demo(trade_mode, retcode, status, sends):
         sent = mt5.sent[0]
         assert (sent["symbol"], sent["magic"], sent["type_filling"]) == ("EURUSDm", MAGIC, 1)
         assert sent["sl"] and sent["tp"]
+
+
+def test_flattens_bot_positions_before_weekend(tmp_path):
+    from app.execution.auto_trader import weekend_flatten_time
+
+    friday = datetime(2026, 12, 11, 21, tzinfo=UTC)
+    assert weekend_flatten_time(friday) and not weekend_flatten_time(NOW)
+    broker = FakeBroker()
+    broker.bot_positions = lambda: [NS(ticket=3, symbol="EURUSD")]
+    bot = trader(tmp_path, broker)
+    bot.clock = lambda: friday
+    bot.run_cycle()
+    assert [p.ticket for p in broker.closed] == [3] and broker.orders == []
+
+
+def test_wrong_clock_offset_blocks_trading(tmp_path):
+    broker = FakeBroker()
+    broker.offset = timedelta(0)
+    broker.measured_offset = lambda instrument: timedelta(hours=3)
+    trader(tmp_path, broker).run_cycle()
+    assert broker.orders == []
+
+
+def test_unwritable_stop_file_still_halts(tmp_path):
+    bot = trader(tmp_path, FakeBroker())
+    bot.stop_file = tmp_path / "missing-dir" / "x" / "STOP"
+    (tmp_path / "missing-dir").write_text("a file, so the folder cannot be created")
+    bot.halt("test")
+    assert bot._stopped()
+
+
+def test_torn_journal_line_is_tolerated_only_at_the_end(tmp_path):
+    journal = Journal(tmp_path / "j.jsonl")
+    journal.append("A")
+    with journal.path.open("a") as handle:
+        handle.write('{"at": "x", "ev')
+    assert [r["event"] for r in journal.records()] == ["A"]
+    journal.append("B")
+    with pytest.raises(json.JSONDecodeError):
+        journal.records()  # the torn line is now in the middle: stop and look
+
+
+def test_dry_run_record_does_not_block_a_real_order(tmp_path):
+    broker = FakeBroker()
+    trader(tmp_path, broker, send=False).run_cycle()
+    trader(tmp_path, broker, send=True).run_cycle()
+    assert len(broker.orders) == 1

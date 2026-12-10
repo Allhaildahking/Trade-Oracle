@@ -119,7 +119,7 @@ class OracleRunner:
         events = self.calendar.get_events(
             countries=countries,
             start=checked_at - timedelta(minutes=30),
-            end=checked_at + timedelta(minutes=30),
+            end=checked_at + timedelta(hours=4),
         )
         return tuple(events)
 
@@ -153,7 +153,11 @@ def _snapshot_staleness_reasons(
         latest = max(candles, key=lambda candle: candle.timestamp)
         # Timestamps are candle open times, so measure from the candle close.
         age = checked_at - (latest.timestamp + _CANDLE_LENGTH[timeframe])
-        if age > max_age:
+        if age < -timedelta(minutes=2):
+            reasons.append(
+                f"BLOCKED: {timeframe} data is dated in the future (check the MT5 clock offset)"
+            )
+        elif age > max_age:
             reasons.append(
                 f"BLOCKED: stale {timeframe} data ({int(age.total_seconds() // 60)}m old)"
             )

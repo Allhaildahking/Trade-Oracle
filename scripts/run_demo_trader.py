@@ -82,9 +82,14 @@ def main() -> int:
 
     load_env_file(ROOT / ".env")
     lock = lock_single_instance()
-    symbols = dict(
-        pair.split("=", 1) for pair in os.getenv("MT5_SYMBOL_MAP", "").split(",") if "=" in pair
-    )
+    symbols = {
+        key.strip(): value.strip()
+        for key, _, value in (
+            pair.partition("=")
+            for pair in os.getenv("MT5_SYMBOL_MAP", "").split(",")
+            if "=" in pair
+        )
+    }
     broker = MT5DemoBroker(
         symbols=symbols,
         server_utc_offset=timedelta(hours=float(os.getenv("MT5_SERVER_UTC_OFFSET_HOURS") or 0)),
@@ -95,10 +100,11 @@ def main() -> int:
         if not account.is_demo:
             print("STOP: this is not a demo account.", file=sys.stderr)
             return 2
+        notify = build_notifier()
         oracle = OracleRunner(
             market=broker,
-            calendar=LiveCalendarProvider(DATA / "calendar.json"),
-            news=CachedNewsProvider(AlphaVantageNewsProvider()),
+            calendar=LiveCalendarProvider(DATA / "calendar.json", notify=notify),
+            news=CachedNewsProvider(AlphaVantageNewsProvider(), ttl=timedelta(hours=3)),
         )
         trader = AutoTrader(
             broker=broker,
@@ -106,21 +112,35 @@ def main() -> int:
             journal=Journal(DATA / "journal.jsonl"),
             stop_file=DATA / "STOP",
             send_orders=args.demo_orders,
-            notify=build_notifier(),
+            notify=notify,
         )
         mode = "DEMO ORDERS ON" if args.demo_orders else "DRY RUN (no orders)"
         print(f"Trade Oracle: {mode}, equity {account.equity} {account.currency}")
         print(f"Watching: {', '.join(DEFAULT_ACTIVE_INSTRUMENTS)}")
         print(f"To stop new orders, create the file {DATA / 'STOP'}")
+        failures = 0
         while True:
             try:
                 for line in trader.run_cycle():
                     print(f"{datetime.now(UTC):%H:%M} {line}")
+                failures = 0
             except Exception as exc:  # keep running; the next cycle checks everything again
+                failures += 1
                 print(f"{datetime.now(UTC):%H:%M} cycle failed: {exc}", file=sys.stderr)
-                trader.journal.append("ERROR", error=str(exc))
+                try:
+                    trader.journal.append("ERROR", error=str(exc))
+                except Exception:
+                    pass
                 if args.once:
                     return 1
+                if failures == 3:
+                    trader._tell(f"Trade Oracle is failing repeatedly: {exc}")
+                if failures % 3 == 0:  # the MT5 link may have dropped
+                    try:
+                        broker.close()
+                        broker.connect(os.getenv("MT5_TERMINAL_PATH") or None)
+                    except Exception as reconnect_error:
+                        print(f"reconnect failed: {reconnect_error}", file=sys.stderr)
             if args.once:
                 return 0
             time.sleep(seconds_to_next_scan(datetime.now(UTC)))

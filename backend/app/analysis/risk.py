@@ -27,6 +27,7 @@ def validate_trade(
     duplicate_active: bool = False,
     expiry: timedelta = DEFAULT_EXPIRY,
     news_blocking_minutes: int = 30,
+    news_lookahead_minutes: int = 240,
     max_spread_ratio: Decimal = Decimal("0.10"),
 ) -> RiskValidation:
     """Apply deterministic safety gates without executing a trade.
@@ -101,8 +102,10 @@ def validate_trade(
             event
             for event in economic_events
             if event.importance.upper() in CRITICAL_IMPORTANCE
-            and abs((event.timestamp - checked_at).total_seconds())
-            <= news_blocking_minutes * 60
+            # Do not open a trade that would still be running at the release.
+            and -news_blocking_minutes * 60
+            <= (event.timestamp - checked_at).total_seconds()
+            <= max(news_blocking_minutes, news_lookahead_minutes) * 60
             and event.currency in _instrument_currencies(trade.instrument)
         )
         if nearby:

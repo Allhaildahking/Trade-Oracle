@@ -156,12 +156,28 @@ class MT5DemoBroker:
     ) -> OrderResult:
         if direction not in ("BUY", "SELL"):
             raise ValueError("direction must be BUY or SELL")
+        try:
+            request = self._prepare(instrument, direction, volume, price, stop_loss, take_profit)
+        except Exception as exc:  # nothing has been sent yet, so this is a clean rejection
+            return OrderResult("REJECTED", f"not sent: {exc}")
+        if isinstance(request, OrderResult):
+            return request
+        # An exception from order_send itself propagates: the outcome is unknown.
+        result = self.mt5.order_send(request)
+        if result is None:
+            return OrderResult("UNKNOWN", f"no reply from broker: {self.mt5.last_error()}")
+        if result.retcode not in _DONE:
+            # 10012 is a timeout: the order may or may not have reached the market.
+            status = "UNKNOWN" if result.retcode == 10012 else "REJECTED"
+            return OrderResult(status, f"retcode {result.retcode}: {result.comment}")
+        return OrderResult("FILLED", f"retcode {result.retcode}", result.order)
+
+    def _prepare(self, instrument, direction, volume, price, stop_loss, take_profit):
         if not self.get_account_snapshot().is_demo:
             return OrderResult("REJECTED", "not a demo account")
         terminal = self.mt5.terminal_info()
         if terminal is None or not terminal.trade_allowed:
             return OrderResult("REJECTED", "Algo Trading is switched off in the MT5 terminal")
-
         symbol = self.symbol(instrument)
         request = {
             "action": self.mt5.TRADE_ACTION_DEAL,
@@ -181,14 +197,24 @@ class MT5DemoBroker:
         if check is None or check.retcode != 0:
             reason = getattr(check, "comment", None) or self.mt5.last_error()
             return OrderResult("REJECTED", f"broker pre-check failed: {reason}")
-        result = self.mt5.order_send(request)
-        if result is None:
-            return OrderResult("UNKNOWN", f"no reply from broker: {self.mt5.last_error()}")
-        if result.retcode not in _DONE:
-            # 10012 is a timeout: the order may or may not have reached the market.
-            status = "UNKNOWN" if result.retcode == 10012 else "REJECTED"
-            return OrderResult(status, f"retcode {result.retcode}: {result.comment}")
-        return OrderResult("FILLED", f"retcode {result.retcode}", result.order)
+        return request
+
+    def bot_positions(self) -> list[Any]:
+        positions = self.mt5.positions_get()
+        if positions is None:
+            raise RuntimeError(f"MT5 positions unavailable: {self.mt5.last_error()}")
+        return [p for p in positions if p.magic == MAGIC]
+
+    def measured_offset(self, instrument: str) -> timedelta | None:
+        """Broker clock minus UTC from a live tick, or None if it cannot be trusted."""
+        tick = self.mt5.symbol_info_tick(self.symbol(instrument))
+        if tick is None:
+            return None
+        raw = datetime.fromtimestamp(tick.time, UTC) - datetime.now(UTC)
+        rounded = round(raw.total_seconds() / 1800) * 1800
+        if abs(raw.total_seconds() - rounded) > 120:
+            return None  # tick too old to tell
+        return timedelta(seconds=rounded)
 
     def unprotected_positions(self) -> list[Any]:
         """Bot positions missing a stop loss or take profit."""

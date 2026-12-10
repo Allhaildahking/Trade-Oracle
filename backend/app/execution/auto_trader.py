@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
@@ -23,13 +23,13 @@ MAX_TRADES_PER_DAY = 3
 
 
 def demo_policy() -> ExecutionPolicy:
-    """1% risk per trade; daily stop at 3% (6% for accounts under 30 USD)."""
+    """About 1% risk per trade; daily stop at 3% (6% for accounts under 30 USD)."""
     return ExecutionPolicy(
         enabled=True,
         require_demo_account=True,
         max_risk_per_trade_cash=Decimal("0.01"),
         cash_risk_balance_threshold=Decimal("0.01"),
-        risk_above_cash_threshold_percent=Decimal("1"),
+        risk_above_cash_threshold_percent=Decimal("0.95"),  # a little under 1%: slippage, fees
         max_daily_loss_percent=Decimal("6"),
         max_open_positions=1,
         allowed_instruments=DEFAULT_ACTIVE_INSTRUMENTS,
@@ -40,11 +40,18 @@ def market_is_open_for_entries(now: datetime) -> bool:
     """No new trades near or during the weekend close (UTC)."""
     now = now.astimezone(UTC)
     day, hour = now.weekday(), now.hour
-    if day == 4 and hour >= 19:
+    if day == 4 and hour >= 17:
         return False
     if day == 5 or (day == 6 and hour < 22):
         return False
     return True
+
+
+def weekend_flatten_time(now: datetime) -> bool:
+    """Close bot trades before the weekend gap can jump past a stop loss."""
+    now = now.astimezone(UTC)
+    day, hour = now.weekday(), now.hour
+    return (day == 4 and hour >= 20) or day == 5 or (day == 6 and hour < 22)
 
 
 def signal_key(analysis: OracleAnalysis) -> str:
@@ -107,13 +114,22 @@ class AutoTrader:
     send_orders: bool = False
     notify: Callable[[str], None] = lambda message: None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    _halted: bool = field(default=False, init=False)
+    _clock_alerted: bool = field(default=False, init=False)
 
     def halt(self, reason: str) -> None:
         """Stop all new orders until a person deletes the stop file."""
-        self.stop_file.parent.mkdir(parents=True, exist_ok=True)
-        self.stop_file.write_text(reason + "\n", encoding="utf-8")
-        self.journal.append("HALT", reason=reason)
+        self._halted = True  # holds even if the stop file cannot be written
+        try:
+            self.stop_file.parent.mkdir(parents=True, exist_ok=True)
+            self.stop_file.write_text(reason + "\n", encoding="utf-8")
+            self.journal.append("HALT", reason=reason)
+        except OSError as exc:
+            self._tell(f"Could not write the stop file: {exc}")
         self._tell(f"Trade Oracle HALTED: {reason}")
+
+    def _stopped(self) -> bool:
+        return self._halted or self.stop_file.exists()
 
     def _tell(self, message: str) -> None:
         try:
@@ -127,10 +143,17 @@ class AutoTrader:
             raise RuntimeError("Refusing to run: the connected account is not a demo account")
         self._protect_positions()
         self._record_results()
-        if self.stop_file.exists():
+        if self._stopped():
             return [f"stopped: delete {self.stop_file} to resume"]
+        if weekend_flatten_time(self.clock()):
+            for position in self.broker.bot_positions():
+                self.broker.close_position(position)
+                self._tell(f"Closed {position.symbol} before the weekend")
         if not market_is_open_for_entries(self.clock()):
             return ["weekend window: no new trades"]
+        clock_problem = self._clock_problem()
+        if clock_problem:
+            return [clock_problem]
 
         _, analyses = self.scanner.scan(checked_at=self.clock())
         log = [
@@ -144,9 +167,26 @@ class AutoTrader:
         )
         for analysis in candidates:
             log.append(f"{analysis.instrument}: {self._execute(analysis)}")
-            if self.stop_file.exists():
+            if self._stopped():
                 break
         return log
+
+    def _clock_problem(self) -> str | None:
+        measure = getattr(self.broker, "measured_offset", None)
+        if measure is None:
+            return None
+        measured = measure(DEFAULT_ACTIVE_INSTRUMENTS[0])
+        if measured is not None and measured != self.broker.offset:
+            hours = measured.total_seconds() / 3600
+            message = (
+                f"MT5 clock offset looks wrong: set MT5_SERVER_UTC_OFFSET_HOURS={hours:g}. "
+                "No trading until fixed."
+            )
+            if not self._clock_alerted:
+                self._clock_alerted = True
+                self._tell(message)
+            return message
+        return None
 
     def _execute(self, analysis: OracleAnalysis) -> str:
         now = self.clock()
@@ -156,7 +196,8 @@ class AutoTrader:
 
         records = self.journal.records()
         key = signal_key(analysis)
-        if any(r.get("key") == key for r in records if r["event"] in ("INTENT", "DRY_RUN")):
+        handled = ("INTENT",) if self.send_orders else ("INTENT", "DRY_RUN")
+        if any(r.get("key") == key for r in records if r["event"] in handled):
             return "skipped, already handled"
         today = now.date().isoformat()
         if sum(r["event"] == "INTENT" and r["at"].startswith(today) for r in records) >= (
@@ -195,7 +236,7 @@ class AutoTrader:
             self.journal.append("DRY_RUN", at=now, key=key, order=summary)
             self._tell(f"DRY RUN (no order sent): {summary}")
             return f"dry run, would {summary}"
-        if self.stop_file.exists():
+        if self._stopped():
             return "skipped, stop file present"
 
         # Written before sending: a crash must never lead to a second order.
