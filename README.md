@@ -1,8 +1,8 @@
 # Trade Oracle
 
-A Python-based forex market-analysis engine with a deterministic trade-validation pipeline.
+A Python-based Forex analysis engine with a deterministic trade-validation pipeline.
 
-Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It produces analysis and reports; it does not connect to a broker, place orders, or manage live positions.
+Trade Oracle combines multi-timeframe price action, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It produces analysis and reports only; it has no broker connection, order execution, or live-position management.
 
 ## Current status
 
