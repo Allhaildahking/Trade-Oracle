@@ -1,0 +1,191 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.execution.auto_trader import AutoTrader, market_is_open_for_entries, reprice
+from app.execution.journal import Journal
+from app.execution.mt5_broker import MAGIC, MT5DemoBroker
+from app.models.account import AccountSnapshot
+from app.models.market import Quote
+from app.models.oracle import OracleAnalysis
+from app.models.risk import RiskValidation
+from app.models.symbol import SymbolSpec
+from app.models.trade import TradeCandidate
+
+NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)  # a Wednesday
+
+
+def D(value):
+    return Decimal(str(value))
+
+
+def analysis(break_age=timedelta(minutes=6)):
+    trade = TradeCandidate(
+        "EURUSD", "BUY", "VALID", D("1.1000"), D("1.0980"), D("1.1050"),
+        D("0.0020"), D("0.0050"), D("2.5"), D("1.0980"), (),
+    )
+    risk = RiskValidation(
+        instrument="EURUSD", decision="TRADE", valid=True, reasons=(),
+        checked_at=NOW, expires_at=NOW + timedelta(minutes=30),
+    )
+    return OracleAnalysis(
+        "EURUSD", "TRADE", 1.0, 0.8,
+        NS(sweep=NS(timestamp=NOW - timedelta(hours=1))),
+        NS(structure_events=(NS(timestamp=NOW - break_age),)),
+        trade, risk, ("ok",),
+    )
+
+
+class FakeBroker:
+    def __init__(self, *, demo=True, status="FILLED", price="1.1001"):
+        self.demo, self.status, self.price = demo, status, D(price)
+        self.orders, self.exposure, self.loss = [], 0, D(0)
+        self.naked, self.closed = [], []
+
+    def get_account_snapshot(self):
+        return AccountSnapshot(equity=D(10000), currency="USD", is_demo=self.demo, leverage=100)
+
+    def get_symbol_spec(self, instrument):
+        return SymbolSpec(instrument, D("0.00001"), D(1), D("0.01"), D(100), D("0.01"), D(100000))
+
+    def get_quote(self, instrument):
+        bid = self.price - D("0.0001")
+        return Quote(instrument, NOW, bid, self.price, bid, "fake")
+
+    def open_exposure(self):
+        return self.exposure
+
+    def realized_loss_today(self, now):
+        return self.loss
+
+    def closed_deals(self, now):
+        return []
+
+    def unprotected_positions(self):
+        return self.naked
+
+    def close_position(self, position):
+        self.closed.append(position)
+        return True
+
+    def place_market_order(self, **order):
+        self.orders.append(order)
+        return NS(status=self.status, detail="d", ticket=1)
+
+
+def trader(tmp_path, broker, found=None, *, send=True):
+    scanner = NS(scan=lambda checked_at: (None, (found or analysis(),)))
+    return AutoTrader(
+        broker=broker, scanner=scanner, journal=Journal(tmp_path / "j.jsonl"),
+        stop_file=tmp_path / "STOP", send_orders=send, clock=lambda: NOW,
+    )
+
+
+def test_places_one_order_with_one_percent_risk_and_never_repeats(tmp_path):
+    broker = FakeBroker()
+    bot = trader(tmp_path, broker)
+    bot.run_cycle()
+    trader(tmp_path, broker).run_cycle()  # simulated restart
+    assert len(broker.orders) == 1
+    order = broker.orders[0]
+    loss = (order["price"] - order["stop_loss"]) / D("0.00001") * order["volume"]
+    assert D(0) < loss <= D(100)
+    assert order["take_profit"] - order["price"] >= (order["price"] - order["stop_loss"]) * D("2.5")
+
+
+def test_dry_run_sends_nothing(tmp_path):
+    broker = FakeBroker()
+    trader(tmp_path, broker, send=False).run_cycle()
+    assert broker.orders == []
+
+
+def test_refuses_real_account(tmp_path):
+    broker = FakeBroker(demo=False)
+    with pytest.raises(RuntimeError, match="not a demo"):
+        trader(tmp_path, broker).run_cycle()
+    assert broker.orders == []
+
+
+@pytest.mark.parametrize("problem", ["stale", "drift", "open", "loss", "stopfile"])
+def test_blocks_unsafe_orders(tmp_path, problem):
+    broker = FakeBroker(price="1.1010" if problem == "drift" else "1.1001")
+    broker.exposure = 1 if problem == "open" else 0
+    broker.loss = D(400) if problem == "loss" else D(0)
+    if problem == "stopfile":
+        (tmp_path / "STOP").write_text("x")
+    found = analysis(timedelta(hours=2)) if problem == "stale" else None
+    trader(tmp_path, broker, found).run_cycle()
+    assert broker.orders == []
+
+
+def test_unknown_order_outcome_halts(tmp_path):
+    broker = FakeBroker(status="UNKNOWN")
+    trader(tmp_path, broker).run_cycle()
+    assert (tmp_path / "STOP").exists()
+
+
+def test_position_without_stop_is_closed_and_halts(tmp_path):
+    broker = FakeBroker()
+    broker.naked = [NS(ticket=7)]
+    trader(tmp_path, broker).run_cycle()
+    assert broker.closed and (tmp_path / "STOP").exists() and broker.orders == []
+
+
+def test_weekend_window():
+    assert market_is_open_for_entries(NOW)
+    assert not market_is_open_for_entries(datetime(2026, 12, 11, 20, tzinfo=UTC))
+    assert not market_is_open_for_entries(datetime(2026, 12, 12, 10, tzinfo=UTC))
+
+
+def test_reprice_rejects_price_beyond_drift_limit():
+    assert isinstance(reprice(analysis(), D("1.0990"), D("0.00001")), str)
+
+
+class FakeMT5:
+    ACCOUNT_TRADE_MODE_DEMO = 0
+    ORDER_FILLING_FOK, ORDER_FILLING_IOC, ORDER_FILLING_RETURN = 0, 1, 2
+    TRADE_ACTION_DEAL, ORDER_TYPE_BUY, ORDER_TYPE_SELL, ORDER_TIME_GTC = 1, 0, 1, 0
+
+    def __init__(self, trade_mode=0, retcode=10009):
+        self.trade_mode, self.retcode, self.sent = trade_mode, retcode, []
+
+    def initialize(self):
+        return True
+
+    def account_info(self):
+        return NS(equity=1000, currency="USD", trade_mode=self.trade_mode, leverage=100)
+
+    def terminal_info(self):
+        return NS(trade_allowed=True)
+
+    def symbol_info(self, symbol):
+        return NS(filling_mode=2)
+
+    def order_check(self, request):
+        return NS(retcode=0, comment="")
+
+    def order_send(self, request):
+        self.sent.append(request)
+        return NS(retcode=self.retcode, comment="c", order=5)
+
+
+@pytest.mark.parametrize(
+    ("trade_mode", "retcode", "status", "sends"),
+    [(0, 10009, "FILLED", 1), (2, 10009, "REJECTED", 0), (1, 10009, "REJECTED", 0),
+     (0, 10006, "REJECTED", 1), (0, 10012, "UNKNOWN", 1)],
+)
+def test_broker_only_sends_on_demo(trade_mode, retcode, status, sends):
+    mt5 = FakeMT5(trade_mode, retcode)
+    broker = MT5DemoBroker(mt5, symbols={"EURUSD": "EURUSDm"})
+    broker.connect()
+    result = broker.place_market_order(
+        instrument="EURUSD", direction="BUY", volume=D("0.1"), price=D("1.1"),
+        stop_loss=D("1.09"), take_profit=D("1.13"),
+    )
+    assert result.status == status and len(mt5.sent) == sends
+    if sends:
+        sent = mt5.sent[0]
+        assert (sent["symbol"], sent["magic"], sent["type_filling"]) == ("EURUSDm", MAGIC, 1)
+        assert sent["sl"] and sent["tp"]

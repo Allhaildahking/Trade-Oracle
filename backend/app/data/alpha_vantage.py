@@ -47,22 +47,11 @@ class AlphaVantageNewsProvider(NewsProvider):
     ) -> list[NewsItem]:
         params: dict[str, str | int] = {
             "function": "NEWS_SENTIMENT",
-            "limit": min(limit, 1000),
+            # FX-tagged articles are rare in the general feed, so ask for the maximum.
+            "limit": 1000,
             "sort": "LATEST",
             "apikey": self.api_key,
         }
-        if currencies:
-            topics = [
-                f"forex:{currency.lower()}"
-                for currency in currencies
-                if currency.upper() != "XAU"
-            ]
-            if "XAU" in {currency.upper() for currency in currencies}:
-                # Alpha Vantage has no forex:XAU topic; use broad market news
-                # and tag only headlines that explicitly discuss gold.
-                topics.append("financial_markets")
-            if topics:
-                params["topics"] = ",".join(dict.fromkeys(topics))
         if start:
             params["time_from"] = start.astimezone(UTC).strftime("%Y%m%dT%H%M")
         if end:
@@ -72,36 +61,51 @@ class AlphaVantageNewsProvider(NewsProvider):
         if not isinstance(payload, dict) or "feed" not in payload:
             raise ProviderError(f"Unexpected Alpha Vantage response: {payload}")
 
+        # Alpha Vantage topics are subjects such as "economy_monetary", not
+        # currencies, and several filters must ALL match. So ask once without a
+        # filter and read each currency's own score from `ticker_sentiment`.
+        wanted = {currency.upper() for currency in currencies}
         items: list[NewsItem] = []
         for row in payload.get("feed", []):
             if not isinstance(row, dict):
                 continue
-            currencies_seen: set[str] = set()
-            for topic in row.get("topics", []):
-                if isinstance(topic, dict) and str(topic.get("topic", "")).startswith("forex:"):
-                    currencies_seen.add(str(topic["topic"]).split(":", 1)[1].upper())
             title = str(row.get("title", ""))
             summary = str(row.get("summary", ""))
-            if "XAU" in {currency.upper() for currency in currencies} and re.search(
+            scores: dict[str, tuple[Decimal | None, str | None]] = {}
+            for entry in row.get("ticker_sentiment", []):
+                if not isinstance(entry, dict):
+                    continue
+                ticker = str(entry.get("ticker", ""))
+                if not ticker.startswith("FOREX:"):
+                    continue
+                currency = ticker.split(":", 1)[1].upper()
+                if not wanted or currency in wanted:
+                    scores[currency] = (
+                        _decimal(entry.get("ticker_sentiment_score")),
+                        entry.get("ticker_sentiment_label"),
+                    )
+            if "XAU" in wanted and re.search(
                 r"\b(gold|bullion|precious metals?)\b",
                 f"{title} {summary}",
                 re.IGNORECASE,
             ):
-                currencies_seen.add("XAU")
-            items.append(
-                NewsItem(
-                    news_id=str(row.get("url") or row.get("title")),
-                    timestamp=_parse_timestamp(row.get("time_published")),
-                    title=title,
-                    summary=summary,
-                    source_name=str(row.get("source", "")),
-                    url=str(row["url"]) if row.get("url") else None,
-                    currencies=tuple(sorted(currencies_seen)),
-                    sentiment_label=str(row["overall_sentiment_label"])
-                    if row.get("overall_sentiment_label")
-                    else None,
-                    sentiment_score=_decimal(row.get("overall_sentiment_score")),
-                    source=self.name,
+                scores["XAU"] = (
+                    _decimal(row.get("overall_sentiment_score")),
+                    row.get("overall_sentiment_label"),
                 )
-            )
+            for currency, (score, label) in sorted(scores.items()):
+                items.append(
+                    NewsItem(
+                        news_id=str(row.get("url") or title),
+                        timestamp=_parse_timestamp(row.get("time_published")),
+                        title=title,
+                        summary=summary,
+                        source_name=str(row.get("source", "")),
+                        url=str(row["url"]) if row.get("url") else None,
+                        currencies=(currency,),
+                        sentiment_label=str(label) if label else None,
+                        sentiment_score=score,
+                        source=self.name,
+                    )
+                )
         return sorted(items, key=lambda item: item.timestamp, reverse=True)

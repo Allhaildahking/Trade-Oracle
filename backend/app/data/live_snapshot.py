@@ -70,7 +70,7 @@ class LiveMarketSnapshotBuilder:
         all_events = tuple(
             self.calendar.get_events(
                 countries=all_countries,
-                start=checked_at - timedelta(minutes=30),
+                start=checked_at - timedelta(days=3),
                 end=checked_at + timedelta(minutes=30),
             )
         )

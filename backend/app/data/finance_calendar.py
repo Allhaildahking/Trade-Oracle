@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -41,13 +41,36 @@ def _parse_decimal(value: object) -> Decimal | None:
         return None
 
 
+def _require_fresh(rows: list, max_age: timedelta) -> None:
+    """A feed that stopped updating must never be mistaken for a quiet week."""
+    scraped: list[datetime] = []
+    for row in rows:
+        try:
+            scraped.append(_parse_datetime(row["scraped_at"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not scraped:
+        raise ProviderError("Economic calendar feed has no refresh time")
+    age = datetime.now(UTC) - max(scraped)
+    if age > max_age:
+        raise ProviderError(
+            f"Economic calendar feed is stale ({int(age.total_seconds() // 3600)}h old)"
+        )
+
+
 class FinanceCalendarProvider(EconomicCalendarProvider):
     """Read scheduled macro releases from the committed calendar feed."""
 
     name = "forex_factory_feed"
 
-    def __init__(self, feed_path: Path | str = _DEFAULT_FEED_PATH) -> None:
+    def __init__(
+        self,
+        feed_path: Path | str = _DEFAULT_FEED_PATH,
+        *,
+        max_age: timedelta | None = None,
+    ) -> None:
         self.feed_path = Path(feed_path)
+        self.max_age = max_age
 
     def get_events(
         self,
@@ -87,6 +110,10 @@ class FinanceCalendarProvider(EconomicCalendarProvider):
 
         if not isinstance(rows, list):
             raise ProviderError("Economic calendar feed must contain a JSON list")
+        if not rows:
+            raise ProviderError("Economic calendar feed is empty")
+        if self.max_age is not None:
+            _require_fresh(rows, self.max_age)
 
         events: list[EconomicEvent] = []
         seen: set[tuple[str, datetime, str]] = set()

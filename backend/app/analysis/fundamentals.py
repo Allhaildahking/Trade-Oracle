@@ -50,9 +50,9 @@ def _event_signal(event: EconomicEvent) -> Decimal:
     surprise = Decimal("1") if event.actual > event.forecast else Decimal("-1")
     importance = event.importance.lower()
     multiplier = Decimal("1.0")
-    if "high" in importance:
+    if "high" in importance or importance == "red":
         multiplier = Decimal("1.5")
-    elif "low" in importance:
+    elif "low" in importance or importance == "yellow":
         multiplier = Decimal("0.5")
     return surprise * direction * multiplier
 
@@ -220,7 +220,8 @@ def _gold_news_signal(item: NewsItem) -> tuple[Decimal, tuple[str, ...]]:
 def _score_gold_news(news: list[NewsItem]) -> CurrencyBias:
     score = Decimal("0")
     evidence: list[str] = []
-    for item in news:
+    # One article can appear once per currency; count each headline once.
+    for item in {item.news_id: item for item in news}.values():
         signal, details = _gold_news_signal(item)
         if signal:
             score += signal

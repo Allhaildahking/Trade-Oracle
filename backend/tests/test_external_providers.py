@@ -71,7 +71,9 @@ def test_alpha_vantage_requests_gold_market_news_and_tags_gold_headlines(
                     "title": "Central banks increase gold purchases",
                     "summary": "Bullion demand rises.",
                     "source": "Reuters",
-                    "topics": [{"topic": "forex:usd"}],
+                    "ticker_sentiment": [
+                        {"ticker": "FOREX:USD", "ticker_sentiment_score": "-0.2"}
+                    ],
                 },
                 {
                     "url": "https://example.com/tech",
@@ -79,7 +81,9 @@ def test_alpha_vantage_requests_gold_market_news_and_tags_gold_headlines(
                     "title": "Technology shares rally",
                     "summary": "A broad equity-market session.",
                     "source": "Reuters",
-                    "topics": [{"topic": "forex:usd"}],
+                    "ticker_sentiment": [
+                        {"ticker": "FOREX:USD", "ticker_sentiment_score": "-0.2"}
+                    ],
                 },
             ]
         }
@@ -91,6 +95,8 @@ def test_alpha_vantage_requests_gold_market_news_and_tags_gold_headlines(
         end=datetime(2026, 9, 26, tzinfo=UTC),
     )
 
-    assert captured["topics"] == "forex:usd,financial_markets"
-    assert "XAU" in items[0].currencies
-    assert "XAU" not in items[1].currencies
+    assert "topics" not in captured and "tickers" not in captured
+    tagged = {(item.url, item.currencies[0]) for item in items}
+    assert ("https://example.com/gold", "XAU") in tagged
+    assert ("https://example.com/gold", "USD") in tagged
+    assert ("https://example.com/tech", "XAU") not in tagged

@@ -11,7 +11,7 @@ from app.models.market import Quote
 from app.models.risk import RiskValidation
 from app.models.trade import TradeCandidate
 
-CRITICAL_IMPORTANCE = {"HIGH", "CRITICAL"}
+CRITICAL_IMPORTANCE = {"HIGH", "CRITICAL", "RED"}
 DEFAULT_EXPIRY = timedelta(minutes=30)
 
 
@@ -23,7 +23,7 @@ def validate_trade(
     fundamental_aligned: bool,
     checked_at: datetime,
     quote: Quote | None = None,
-    economic_events: tuple[EconomicEvent, ...] = (),
+    economic_events: tuple[EconomicEvent, ...] | None = None,
     duplicate_active: bool = False,
     expiry: timedelta = DEFAULT_EXPIRY,
     news_blocking_minutes: int = 30,
@@ -93,7 +93,7 @@ def validate_trade(
         else:
             reasons.append("spread is acceptable relative to trade risk")
 
-    if not economic_events:
+    if economic_events is None:
         reasons.append("economic-calendar context is unavailable")
         blocking = True
     else:

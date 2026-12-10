@@ -59,9 +59,9 @@ class OracleRunner:
                     risk=None,
                     reasons=tuple(stale_reasons),
                 )
-            events = tuple(
-                event for event in evidence.events if event.timestamp <= now
-            )
+            # Upcoming releases must reach the risk gate. score_pair already
+            # ignores future events when it builds the directional bias.
+            events = tuple(evidence.events)
         else:
             candles = {
                 timeframe: self.market.get_candles(instrument, timeframe, limit=500)
@@ -124,10 +124,17 @@ class OracleRunner:
         return tuple(events)
 
 
+_CANDLE_LENGTH = {
+    "4H": timedelta(hours=4),
+    "1H": timedelta(hours=1),
+    "15M": timedelta(minutes=15),
+    "5M": timedelta(minutes=5),
+}
+# Allowed time since the newest completed candle closed.
 _MAX_CANDLE_AGE = {
-    "4H": timedelta(hours=6),
-    "1H": timedelta(hours=2),
-    "15M": timedelta(minutes=30),
+    "4H": timedelta(hours=4, minutes=15),
+    "1H": timedelta(hours=1, minutes=10),
+    "15M": timedelta(minutes=20),
     "5M": timedelta(minutes=10),
 }
 _MAX_QUOTE_AGE = timedelta(minutes=2)
@@ -144,7 +151,8 @@ def _snapshot_staleness_reasons(
             reasons.append(f"BLOCKED: missing {timeframe} market data")
             continue
         latest = max(candles, key=lambda candle: candle.timestamp)
-        age = checked_at - latest.timestamp
+        # Timestamps are candle open times, so measure from the candle close.
+        age = checked_at - (latest.timestamp + _CANDLE_LENGTH[timeframe])
         if age > max_age:
             reasons.append(
                 f"BLOCKED: stale {timeframe} data ({int(age.total_seconds() // 60)}m old)"
