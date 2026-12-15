@@ -19,17 +19,23 @@ from app.models.structure import StructureSnapshot
 def _higher_timeframe_direction(
     snapshots: tuple[StructureSnapshot, ...],
 ) -> str | None:
-    """Require the latest confirmed 4H and 1H structure events to agree."""
+    """Require fresh, aligned BOS events; a CHoCH leaves direction unconfirmed.
+
+    A change of character is an early reversal warning, not confirmation that
+    the new trend is established. Wait for a subsequent BOS in that direction.
+    """
     if len(snapshots) != 2:
         return None
+
     latest = [
         max(snapshot.events, key=lambda event: event.timestamp)
         if snapshot.events
         else None
         for snapshot in snapshots
     ]
-    if any(event is None for event in latest):
+    if any(event is None or event.kind != "BOS" for event in latest):
         return None
+
     directions = {event.direction for event in latest if event is not None}
     return next(iter(directions)) if len(directions) == 1 else None
 
@@ -62,9 +68,7 @@ def detect_setup_candidate(
     # Confirmed swing highs/lows are the support/resistance map. Use the latest
     # levels only so old, irrelevant pivots do not dominate retest detection.
     structure_levels = tuple(
-        dict.fromkeys(
-            swing.price for swing in structure_15m.swings[-20:]
-        )
+        dict.fromkeys(swing.price for swing in structure_15m.swings[-20:])
     )
     break_retests = detect_break_retests(
         candles_15m,
@@ -77,9 +81,12 @@ def detect_setup_candidate(
     desired_direction = technical_direction
 
     if technical_direction is None:
-        reasons.append("4H and 1H structure are missing or not aligned")
+        reasons.append(
+            "4H and 1H structure are not aligned: latest BOS events are missing "
+            "or CHoCH is transitional"
+        )
     else:
-        reasons.append(f"4H and 1H structure aligned: {technical_direction}")
+        reasons.append(f"4H and 1H BOS structure aligned: {technical_direction}")
 
     if pair_bias.direction == "NEUTRAL":
         reasons.append("fundamental context is neutral; technical direction remains primary")

@@ -550,7 +550,7 @@ def test_confidence_halves_percentage_risk_above_fifteen() -> None:
             candles=_inputs(exit_bar),
             symbol_spec=_spec(),
             analyzer=analyzer,
-            config=BacktestConfig(starting_equity=Decimal("20")),
+            config=BacktestConfig(starting_equity=Decimal("100")),
         )
 
     high = run(0.70)
@@ -558,5 +558,5 @@ def test_confidence_halves_percentage_risk_above_fifteen() -> None:
 
     assert high.trade_count == 1
     assert low.trade_count == 1
-    assert high.trades[0].volume == Decimal("0.09")
-    assert low.trades[0].volume == Decimal("0.04")
+    assert high.trades[0].volume == Decimal("0.04")
+    assert low.trades[0].volume == Decimal("0.02")

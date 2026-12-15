@@ -31,17 +31,41 @@ def pair_bias(direction: str) -> PairBias:
     return PairBias("EURUSD", base, quote, Decimal("3"), direction, ("context",))
 
 
-def structure_snapshot(timeframe: str) -> StructureSnapshot:
+def structure_snapshot(
+    timeframe: str,
+    *,
+    kind: str = "BOS",
+    direction: str = "BULLISH",
+) -> StructureSnapshot:
     event = StructureEvent(
         instrument="EURUSD",
         timeframe=timeframe,
         timestamp=datetime(2026, 1, 2, 11, tzinfo=UTC),
         price=Decimal("1.1000"),
-        kind="BOS",
-        direction="BULLISH",
+        kind=kind,
+        direction=direction,
         broken_swing=object(),
     )
     return StructureSnapshot(swings=(), events=(event,))
+
+
+def _patch_setup(monkeypatch, regime_name: str = "TRENDING") -> None:
+    regime = RegimeSnapshot(
+        instrument="EURUSD",
+        timeframe="15M",
+        regime=regime_name,
+        atr=0.001,
+        baseline_atr=0.001,
+        volatility_ratio=1.0,
+        directional_efficiency=0.8,
+        range_to_atr=3.0,
+        sample_size=20,
+    )
+    monkeypatch.setattr(setup_analysis, "detect_regime", lambda _: regime)
+    monkeypatch.setattr(setup_analysis, "detect_structure", lambda _: StructureSnapshot((), ()))
+    monkeypatch.setattr(setup_analysis, "detect_liquidity_sweeps", lambda _, levels: ())
+    monkeypatch.setattr(setup_analysis, "detect_displacements", lambda _: ())
+    monkeypatch.setattr(setup_analysis, "detect_break_retests", lambda _, levels, tolerance: ())
 
 
 def test_builds_candidate_from_technical_alignment_even_when_fundamentals_conflict(
@@ -87,19 +111,12 @@ def test_builds_candidate_from_technical_alignment_even_when_fundamentals_confli
         retest_price=Decimal("1.1000"),
         close_price=Decimal("1.1010"),
     )
-    regime = RegimeSnapshot(
-        instrument="EURUSD",
-        timeframe="15M",
-        regime="TRENDING",
-        atr=0.001,
-        baseline_atr=0.001,
-        volatility_ratio=1.0,
-        directional_efficiency=0.8,
-        range_to_atr=3.0,
-        sample_size=20,
-    )
 
-    monkeypatch.setattr(setup_analysis, "detect_regime", lambda _: regime)
+    monkeypatch.setattr(setup_analysis, "detect_regime", lambda _: RegimeSnapshot(
+        instrument="EURUSD", timeframe="15M", regime="TRENDING", atr=0.001,
+        baseline_atr=0.001, volatility_ratio=1.0, directional_efficiency=0.8,
+        range_to_atr=3.0, sample_size=20,
+    ))
     monkeypatch.setattr(setup_analysis, "detect_structure", lambda _: StructureSnapshot((), ()))
     monkeypatch.setattr(setup_analysis, "detect_liquidity_sweeps", lambda _, levels: (sweep,))
     monkeypatch.setattr(setup_analysis, "detect_displacements", lambda _: (displacement,))
@@ -125,50 +142,17 @@ def test_builds_candidate_from_technical_alignment_even_when_fundamentals_confli
 
 
 def test_rejects_neutral_fundamental_bias_without_technical_structure(monkeypatch) -> None:
-    regime = RegimeSnapshot(
-        instrument="EURUSD",
-        timeframe="15M",
-        regime="RANGING",
-        atr=0.001,
-        baseline_atr=0.001,
-        volatility_ratio=1.0,
-        directional_efficiency=0.2,
-        range_to_atr=1.5,
-        sample_size=20,
-    )
-    monkeypatch.setattr(setup_analysis, "detect_regime", lambda _: regime)
-    monkeypatch.setattr(setup_analysis, "detect_structure", lambda _: StructureSnapshot((), ()))
-    monkeypatch.setattr(setup_analysis, "detect_liquidity_sweeps", lambda _, levels: ())
-    monkeypatch.setattr(setup_analysis, "detect_displacements", lambda _: ())
-    monkeypatch.setattr(setup_analysis, "detect_break_retests", lambda _, levels, tolerance: ())
-
+    _patch_setup(monkeypatch, "RANGING")
     result = setup_analysis.detect_setup_candidate(
         [candle()],
         pair_bias=pair_bias("NEUTRAL"),
     )
-
     assert result.status == "REJECTED"
     assert result.direction == "NEUTRAL"
 
 
 def test_rejects_conflicting_higher_timeframe_structure(monkeypatch) -> None:
-    regime = RegimeSnapshot(
-        instrument="EURUSD",
-        timeframe="15M",
-        regime="TRENDING",
-        atr=0.001,
-        baseline_atr=0.001,
-        volatility_ratio=1.0,
-        directional_efficiency=0.8,
-        range_to_atr=3.0,
-        sample_size=20,
-    )
-    monkeypatch.setattr(setup_analysis, "detect_regime", lambda _: regime)
-    monkeypatch.setattr(setup_analysis, "detect_structure", lambda _: StructureSnapshot((), ()))
-    monkeypatch.setattr(setup_analysis, "detect_liquidity_sweeps", lambda _, levels: ())
-    monkeypatch.setattr(setup_analysis, "detect_displacements", lambda _: ())
-    monkeypatch.setattr(setup_analysis, "detect_break_retests", lambda _, levels, tolerance: ())
-
+    _patch_setup(monkeypatch)
     bearish = StructureEvent(
         instrument="EURUSD",
         timeframe="1H",
@@ -186,7 +170,35 @@ def test_rejects_conflicting_higher_timeframe_structure(monkeypatch) -> None:
             StructureSnapshot((), (bearish,)),
         ),
     )
-
     assert result.status == "REJECTED"
     assert result.direction == "NEUTRAL"
     assert any("not aligned" in reason for reason in result.reasons)
+
+
+def test_latest_choch_is_transition_not_confirmed_htf_trend(monkeypatch) -> None:
+    _patch_setup(monkeypatch)
+    result = setup_analysis.detect_setup_candidate(
+        [candle()],
+        pair_bias=pair_bias("NEUTRAL"),
+        htf_structure=(
+            structure_snapshot("4H", kind="BOS", direction="BULLISH"),
+            structure_snapshot("1H", kind="CHoCH", direction="BEARISH"),
+        ),
+    )
+    assert result.status == "REJECTED"
+    assert result.direction == "NEUTRAL"
+    assert any("CHoCH is transitional" in reason for reason in result.reasons)
+
+
+def test_latest_aligned_bos_events_establish_htf_direction(monkeypatch) -> None:
+    _patch_setup(monkeypatch)
+    result = setup_analysis.detect_setup_candidate(
+        [candle()],
+        pair_bias=pair_bias("NEUTRAL"),
+        htf_structure=(
+            structure_snapshot("4H", kind="BOS", direction="BEARISH"),
+            structure_snapshot("1H", kind="BOS", direction="BEARISH"),
+        ),
+    )
+    assert result.direction == "SELL"
+    assert any("BOS structure aligned: BEARISH" in reason for reason in result.reasons)

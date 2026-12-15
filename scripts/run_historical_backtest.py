@@ -20,7 +20,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("backtest-report.json"))
     parser.add_argument("--max-risk-per-trade", type=Decimal, default=Decimal("3.50"))
     parser.add_argument("--cash-risk-balance-threshold", type=Decimal, default=Decimal("15"))
-    parser.add_argument("--risk-above-cash-threshold-percent", type=Decimal, default=Decimal("10"))
+    parser.add_argument("--risk-above-cash-threshold-percent", type=Decimal, default=Decimal("1"))
     parser.add_argument("--high-confidence-score-threshold", type=Decimal, default=Decimal("0.70"))
     parser.add_argument("--low-confidence-risk-multiplier", type=Decimal, default=Decimal("0.50"))
     parser.add_argument("--daily-loss-below-threshold", type=Decimal, default=Decimal("3"))
