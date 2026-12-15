@@ -26,11 +26,13 @@ TECHNICAL_CONCEPTS: tuple[str, ...] = (
     "SESSION_HIGH_LOW",
     "DISPLACEMENT",
     "BREAK_RETEST",
+    "RELATIVE_TICK_VOLUME",
 )
 
 MINIMUM_RR = 2.5
-FUNDAMENTAL_WEIGHT = 0.51
-TECHNICAL_WEIGHT = 0.49
+# Price action determines the thesis. Fundamentals are secondary context only.
+FUNDAMENTAL_WEIGHT = 0.15
+TECHNICAL_WEIGHT = 0.85
 
 SIGNAL_STATES: tuple[str, ...] = (
     "WATCH",
