@@ -55,3 +55,43 @@ def test_gdelt_rejects_unexpected_provider_payload(
 
     with pytest.raises(ProviderError, match="Unexpected GDELT response"):
         GDELTNewsProvider().get_news(currencies=("USD",))
+
+
+
+def test_gdelt_retries_rate_limit_after_five_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+    waits: list[int] = []
+
+    def fake_get_json(url, params):
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise ProviderError("Provider HTTP 429: rate limit")
+        return {"articles": []}
+
+    monkeypatch.setattr(gdelt_module, "get_json", fake_get_json)
+    monkeypatch.setattr(gdelt_module.time, "sleep", waits.append)
+
+    assert GDELTNewsProvider().get_news(currencies=("USD",)) == []
+    assert calls == 3
+    assert waits == [5, 5]
+
+
+def test_gdelt_stops_after_bounded_rate_limit_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def always_limited(url, params):
+        nonlocal calls
+        calls += 1
+        raise ProviderError("Provider HTTP 429: rate limit")
+
+    monkeypatch.setattr(gdelt_module, "get_json", always_limited)
+    monkeypatch.setattr(gdelt_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(ProviderError, match="HTTP 429"):
+        GDELTNewsProvider().get_news(currencies=("USD",))
+    assert calls == 3
