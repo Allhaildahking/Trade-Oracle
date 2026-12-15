@@ -155,3 +155,27 @@ def test_rejects_non_candidate_setup() -> None:
 
     with pytest.raises(ValueError, match="CANDIDATE"):
         confirmation_5m.confirm_5m([candle()], setup=rejected)
+
+def test_relative_volume_ratio_uses_prior_completed_bars() -> None:
+    from dataclasses import replace
+
+    from app.analysis.confirmation_5m import _relative_volume_ratio
+
+    bars = [
+        replace(
+            candle(),
+            timestamp=datetime(2026, 1, 2, 11, index, tzinfo=UTC),
+            volume=Decimal("100"),
+        )
+        for index in range(10)
+    ]
+    bars.append(
+        replace(
+            candle(),
+            timestamp=datetime(2026, 1, 2, 12, tzinfo=UTC),
+            volume=Decimal("200"),
+        )
+    )
+
+    assert _relative_volume_ratio(bars, bars[-1].timestamp) == Decimal("2")
+
