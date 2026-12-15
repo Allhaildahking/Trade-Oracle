@@ -5,7 +5,7 @@ python scripts/run_demo_trader.py --demo-orders    # places orders on the demo a
 
 Settings (environment variables or a .env file in the project folder):
 MT5_TERMINAL_PATH, MT5_SYMBOL_MAP
-(for example XAUUSD=XAUUSDm,EURUSD=EURUSDm), MT5_SERVER_UTC_OFFSET_HOURS,
+(for example XAUUSD=XAUUSDmicro), MT5_SERVER_UTC_OFFSET_HOURS,
 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 """
 
