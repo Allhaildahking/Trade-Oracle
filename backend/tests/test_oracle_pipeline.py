@@ -157,3 +157,24 @@ def test_pipeline_rejects_wrong_instrument() -> None:
         assert "4H" in str(exc)
     else:
         raise AssertionError("wrong instrument was accepted")
+
+def test_opposing_fundamentals_do_not_add_to_technical_score() -> None:
+    from app.analysis.decision import DecisionContext
+
+    opposing = PairBias(
+        instrument="EURUSD",
+        base=CurrencyBias("EUR", Decimal("-8"), ()),
+        quote=CurrencyBias("USD", Decimal("0"), ()),
+        score=Decimal("-8"),
+        direction="SELL",
+        evidence=(),
+    )
+    context = DecisionContext.from_pair_bias(
+        opposing,
+        technical_score=0.8,
+        setup=_setup(),
+    )
+
+    assert context.fundamental_score == 0.0
+    assert context.weighted_score == 0.68
+
