@@ -9,12 +9,28 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import re
+import time
 
 from app.data.base import NewsProvider
 from app.data.http import ProviderError, get_json
 from app.models.fundamental import NewsItem
 
 _ENDPOINT = "https://api.gdeltproject.org/api/v2/doc/doc"
+_MAX_RATE_LIMIT_RETRIES = 2
+_RATE_LIMIT_WAIT_SECONDS = 5
+
+
+def _fetch_gdelt(params: dict[str, str | int]) -> object:
+    """Retry GDELT's documented one-request-per-five-seconds throttle."""
+    for attempt in range(_MAX_RATE_LIMIT_RETRIES + 1):
+        try:
+            return get_json(_ENDPOINT, params)
+        except ProviderError as exc:
+            is_rate_limited = "Provider HTTP 429:" in str(exc)
+            if not is_rate_limited or attempt >= _MAX_RATE_LIMIT_RETRIES:
+                raise
+            time.sleep(_RATE_LIMIT_WAIT_SECONDS)
+    raise AssertionError("unreachable")
 
 _CURRENCY_TERMS: dict[str, tuple[str, ...]] = {
     "EUR": ("euro", "ECB", "European Central Bank"),
@@ -93,7 +109,7 @@ class GDELTNewsProvider(NewsProvider):
         if end is not None:
             params["enddatetime"] = end.astimezone(UTC).strftime("%Y%m%d%H%M%S")
 
-        payload = get_json(_ENDPOINT, params)
+        payload = _fetch_gdelt(params)
         if not isinstance(payload, dict) or not isinstance(payload.get("articles"), list):
             raise ProviderError(f"Unexpected GDELT response: {payload}")
 
