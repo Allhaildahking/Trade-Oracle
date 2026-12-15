@@ -8,9 +8,9 @@ Trade Oracle keeps external services behind provider adapters so the analysis mo
 |---|---|---|
 | Twelve Data | Price candles and quotes | `TWELVE_DATA_API_KEY` |
 | Finance calendar adapter | Scheduled economic events | See adapter configuration |
-| Alpha Vantage | Market news and sentiment | `ALPHA_VANTAGE_API_KEY` |
+| GDELT DOC 2.0 | Free market-news headlines; no API key | None |
 
-The default runner is assembled in `backend/app/data/providers.py`.
+The default runner is assembled in `backend/app/data/providers.py`. The MT5 demo runner also uses GDELT through a three-hour success cache and a one-minute failure cooldown. GDELT's article-list API does not provide reliable per-article FX sentiment scores, so the adapter leaves `sentiment_score` unset. Existing deterministic gold-driver headline rules can still evaluate matching gold headlines; FX news headlines are contextual only and do not add a fabricated sentiment score. A valid empty response is distinct from a provider outage. An outage explicitly blocks the scan.
 
 ## Additional adapters
 
@@ -39,4 +39,4 @@ The repository also contains a scheduled GitHub Actions workflow that imports an
 3. Store GitHub Actions credentials as repository secrets.
 4. Never commit real API keys, bot tokens, or account identifiers.
 
-Provider availability, rate limits, pricing, and terms can change independently of this project.
+GDELT is free and keyless, but its DOC 2.0 endpoint is rate-limited and can be temporarily unavailable. Provider availability, rate limits, pricing, and terms can change independently of this project. Attribute GDELT data to [The GDELT Project](https://www.gdeltproject.org/).
