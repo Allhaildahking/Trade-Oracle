@@ -1,4 +1,4 @@
-"Deterministic swing, BOS, and CHoCH detection."
+"""Deterministic swing, BOS, and CHoCH detection."""
 
 from __future__ import annotations
 
