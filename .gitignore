@@ -29,3 +29,6 @@ data/local/
 
 # Local trading record, calendar cache and stop switch
 trade-oracle-data/
+
+# Python package metadata
+*.egg-info/
