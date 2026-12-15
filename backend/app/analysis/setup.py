@@ -16,6 +16,24 @@ from app.models.setup import SetupCandidate
 from app.models.structure import StructureSnapshot
 
 
+def _higher_timeframe_direction(
+    snapshots: tuple[StructureSnapshot, ...],
+) -> str | None:
+    """Require the latest confirmed 4H and 1H structure events to agree."""
+    if len(snapshots) != 2:
+        return None
+    latest = [
+        max(snapshot.events, key=lambda event: event.timestamp)
+        if snapshot.events
+        else None
+        for snapshot in snapshots
+    ]
+    if any(event is None for event in latest):
+        return None
+    directions = {event.direction for event in latest if event is not None}
+    return next(iter(directions)) if len(directions) == 1 else None
+
+
 def detect_setup_candidate(
     candles_15m: list[Candle],
     *,
@@ -23,10 +41,11 @@ def detect_setup_candidate(
     htf_structure: tuple[StructureSnapshot, ...] = (),
     liquidity_levels: tuple[LiquidityLevel, ...] = (),
 ) -> SetupCandidate:
-    """Combine fundamental bias and 15M evidence into a setup candidate.
+    """Build a setup from technical structure; fundamentals remain contextual.
 
-    This layer does not calculate entry, stop, target, or risk. It only decides
-    whether the available evidence forms a coherent directional setup.
+    Direction is derived from aligned 4H and 1H structure, never from news or
+    fundamental scoring. A setup still needs 15M liquidity, displacement and
+    break/retest evidence before it can become a candidate.
     """
     if not candles_15m:
         raise ValueError("candles_15m must not be empty")
@@ -39,40 +58,43 @@ def detect_setup_candidate(
     structure_15m = detect_structure(candles_15m)
     sweeps = detect_liquidity_sweeps(candles_15m, liquidity_levels)
     displacements = detect_displacements(candles_15m)
+
+    # Confirmed swing highs/lows are the support/resistance map. Use the latest
+    # levels only so old, irrelevant pivots do not dominate retest detection.
+    structure_levels = tuple(
+        dict.fromkeys(
+            swing.price for swing in structure_15m.swings[-20:]
+        )
+    )
     break_retests = detect_break_retests(
         candles_15m,
-        levels=tuple(event.broken_swing.price for event in structure_15m.events),
+        levels=structure_levels,
         tolerance=Decimal("0"),
     )
 
     reasons: list[str] = []
-    if pair_bias.direction == "NEUTRAL":
-        reasons.append("fundamental bias is neutral")
-    else:
-        reasons.append(f"fundamental bias: {pair_bias.direction}")
+    technical_direction = _higher_timeframe_direction(htf_structure)
+    desired_direction = technical_direction
 
-    htf_directions = {
-        event.direction
-        for snapshot in htf_structure
-        for event in snapshot.events[-3:]
-    }
-    if htf_directions:
-        reasons.append(f"HTF structure: {', '.join(sorted(htf_directions))}")
+    if technical_direction is None:
+        reasons.append("4H and 1H structure are missing or not aligned")
     else:
-        reasons.append("HTF structure has no confirmed recent event")
+        reasons.append(f"4H and 1H structure aligned: {technical_direction}")
+
+    if pair_bias.direction == "NEUTRAL":
+        reasons.append("fundamental context is neutral; technical direction remains primary")
+    elif technical_direction is not None and (
+        ("BULLISH" if pair_bias.direction == "BUY" else "BEARISH")
+        != technical_direction
+    ):
+        reasons.append("fundamental context conflicts with technical direction; not a veto")
+    else:
+        reasons.append(f"fundamental context: {pair_bias.direction}")
 
     if regime.regime == "UNSTABLE":
         reasons.append("market regime is unstable")
     else:
         reasons.append(f"15M regime: {regime.regime}")
-
-    desired_direction = (
-        "BULLISH"
-        if pair_bias.direction == "BUY"
-        else "BEARISH"
-        if pair_bias.direction == "SELL"
-        else None
-    )
 
     matching_sweep = next(
         (item for item in reversed(sweeps) if item.direction == desired_direction),
@@ -83,13 +105,7 @@ def detect_setup_candidate(
         None,
     )
     matching_break_retest = next(
-        (
-            item
-            for item in reversed(break_retests)
-            if item.direction == (
-                "BULLISH" if pair_bias.direction == "BUY" else "BEARISH"
-            )
-        ),
+        (item for item in reversed(break_retests) if item.direction == desired_direction),
         None,
     )
 
@@ -98,35 +114,32 @@ def detect_setup_candidate(
     if matching_displacement:
         reasons.append("15M displacement confirmed")
     if matching_break_retest:
-        reasons.append("15M break and retest confirmed")
+        reasons.append("15M swing-level break and retest confirmed")
 
-    structure_aligned = any(
-        event.direction == desired_direction
-        for snapshot in htf_structure
-        for event in snapshot.events[-3:]
-    )
     technical_complete = all(
-        (matching_sweep, matching_displacement, matching_break_retest)
+        (desired_direction, matching_sweep, matching_displacement, matching_break_retest)
     )
-
     accepted = (
-        pair_bias.direction in {"BUY", "SELL"}
-        and structure_aligned
+        technical_complete
         and regime.regime not in {"UNSTABLE", "HIGH_VOLATILITY"}
-        and technical_complete
     )
 
+    direction = (
+        "BUY" if technical_direction == "BULLISH"
+        else "SELL" if technical_direction == "BEARISH"
+        else "NEUTRAL"
+    )
     if accepted:
-        reasons.append("fundamental, HTF, regime, and 15M evidence align")
+        reasons.append("higher-timeframe structure and 15M price action align")
         status = "CANDIDATE"
     else:
-        reasons.append("setup evidence is incomplete or conflicting")
+        reasons.append("technical setup evidence is incomplete or conflicting")
         status = "REJECTED"
 
     return SetupCandidate(
         instrument=instrument,
         timeframe="15M",
-        direction=pair_bias.direction,
+        direction=direction,
         status=status,
         fundamental_score=pair_bias.score,
         regime=regime,

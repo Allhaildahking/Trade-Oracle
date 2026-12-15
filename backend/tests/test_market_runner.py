@@ -9,6 +9,7 @@ import pytest
 
 from app.analysis.market_runner import MarketRunner
 from app.analysis.rotation import RotationDecision
+from app.data.http import ProviderError
 from app.models.oracle import OracleAnalysis
 
 
@@ -26,7 +27,7 @@ def make_analysis(instrument: str, score: float) -> OracleAnalysis:
         confirmation=None,
         trade=None,
         risk=None,
-        reasons=("test",),
+        reasons=("technical scan completed",),
     )
 
 
@@ -34,7 +35,13 @@ class FakeOracle:
     def __init__(self) -> None:
         self.instruments: list[str] = []
 
-    def analyze_pair(self, instrument: str, *, checked_at: datetime) -> OracleAnalysis:
+    def analyze_pair(
+        self,
+        instrument: str,
+        *,
+        checked_at: datetime,
+        snapshot=None,
+    ) -> OracleAnalysis:
         self.instruments.append(instrument)
         return make_analysis(instrument, 0.5)
 
@@ -75,6 +82,7 @@ def test_market_runner_rejects_naive_timestamp() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         runner.scan(checked_at=datetime(2026, 9, 25, 8))
 
+
 def test_market_runner_renders_report_from_same_scan() -> None:
     oracle = FakeOracle()
     runner = MarketRunner(oracle=oracle)
@@ -88,7 +96,7 @@ def test_market_runner_renders_report_from_same_scan() -> None:
     assert tuple(item.instrument for item in analyses) == ACTIVE
 
 
-def test_market_runner_blocks_all_pairs_when_news_provider_is_unavailable(
+def test_market_runner_continues_technical_analysis_when_news_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import app.analysis.market_runner as market_runner_module
@@ -111,6 +119,34 @@ def test_market_runner_blocks_all_pairs_when_news_provider_is_unavailable(
     result, analyses = MarketRunner(oracle=oracle).scan(checked_at=CHECKED_AT)
 
     assert result.active_instruments == ACTIVE
+    assert all(item.decision == "NO_TRADE" for item in analyses)
+    assert all(any("NEWS_UNAVAILABLE" in reason for reason in item.reasons) for item in analyses)
+    assert oracle.instruments == list(ACTIVE)
+
+
+def test_market_runner_still_blocks_when_required_provider_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.analysis.market_runner as market_runner_module
+
+    oracle = FakeOracle()
+    oracle.market = object()
+    oracle.calendar = object()
+    oracle.news = object()
+
+    class FailedRequiredSnapshot:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def build(self, instruments, *, checked_at):
+            raise ProviderError("calendar unavailable")
+
+    monkeypatch.setattr(
+        market_runner_module, "LiveMarketSnapshotBuilder", FailedRequiredSnapshot
+    )
+    result, analyses = MarketRunner(oracle=oracle).scan(checked_at=CHECKED_AT)
+
+    assert result.active_instruments == ACTIVE
     assert all(item.decision == "BLOCKED" for item in analyses)
-    assert all("news provider unavailable" in item.reasons[0] for item in analyses)
+    assert all("required live provider unavailable" in item.reasons[0] for item in analyses)
     assert oracle.instruments == []

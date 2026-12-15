@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from app.analysis.report import render_market_report
@@ -37,6 +37,7 @@ class MarketRunner:
             else DEFAULT_ACTIVE_INSTRUMENTS
         )
         snapshot = None
+        news_warning = None
         if all(hasattr(self.oracle, name) for name in ("market", "calendar", "news")):
             try:
                 snapshot = LiveMarketSnapshotBuilder(
@@ -45,16 +46,13 @@ class MarketRunner:
                     news=self.oracle.news,
                 ).build(instruments, checked_at=now)
                 if snapshot.news_error is not None:
-                    reason = f"DATA_ERROR: news provider unavailable ({snapshot.news_error})"
-                    analyses = tuple(
-                        _blocked_analysis(instrument, reason) for instrument in instruments
-                    )
-                    return _build_scan(analyses, instruments), analyses
+                    news_warning = f"NEWS_UNAVAILABLE: {snapshot.news_error}"
             except ProviderError as exc:
+                # Calendar and other required provider failures remain hard blocks.
                 analyses = tuple(
                     _blocked_analysis(
                         instrument,
-                        f"DATA_ERROR: live provider unavailable ({exc})",
+                        f"DATA_ERROR: required live provider unavailable ({exc})",
                     )
                     for instrument in instruments
                 )
@@ -73,6 +71,12 @@ class MarketRunner:
                     snapshot=snapshot,
                 )
                 for instrument in instruments
+            )
+
+        if news_warning is not None:
+            analyses = tuple(
+                replace(analysis, reasons=(*analysis.reasons, news_warning))
+                for analysis in analyses
             )
         return _build_scan(analyses, instruments), analyses
 

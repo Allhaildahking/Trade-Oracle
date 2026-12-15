@@ -28,13 +28,13 @@ def candle() -> Candle:
 def pair_bias(direction: str) -> PairBias:
     base = CurrencyBias("EUR", Decimal("2"), ("EUR strength",))
     quote = CurrencyBias("USD", Decimal("-1"), ("USD weakness",))
-    return PairBias("EURUSD", base, quote, Decimal("3"), direction, ("aligned",))
+    return PairBias("EURUSD", base, quote, Decimal("3"), direction, ("context",))
 
 
-def structure_snapshot() -> StructureSnapshot:
+def structure_snapshot(timeframe: str) -> StructureSnapshot:
     event = StructureEvent(
         instrument="EURUSD",
-        timeframe="1H",
+        timeframe=timeframe,
         timestamp=datetime(2026, 1, 2, 11, tzinfo=UTC),
         price=Decimal("1.1000"),
         kind="BOS",
@@ -44,7 +44,9 @@ def structure_snapshot() -> StructureSnapshot:
     return StructureSnapshot(swings=(), events=(event,))
 
 
-def test_builds_candidate_when_all_evidence_aligns(monkeypatch) -> None:
+def test_builds_candidate_from_technical_alignment_even_when_fundamentals_conflict(
+    monkeypatch,
+) -> None:
     level = LiquidityLevel(
         instrument="EURUSD",
         timeframe="15M",
@@ -109,8 +111,8 @@ def test_builds_candidate_when_all_evidence_aligns(monkeypatch) -> None:
 
     result = setup_analysis.detect_setup_candidate(
         [candle()],
-        pair_bias=pair_bias("BUY"),
-        htf_structure=(structure_snapshot(),),
+        pair_bias=pair_bias("SELL"),
+        htf_structure=(structure_snapshot("4H"), structure_snapshot("1H")),
         liquidity_levels=(level,),
     )
 
@@ -119,10 +121,10 @@ def test_builds_candidate_when_all_evidence_aligns(monkeypatch) -> None:
     assert result.sweep == sweep
     assert result.displacement == displacement
     assert result.break_retest == break_retest
-    assert result.fundamental_score == Decimal("3")
+    assert "not a veto" in " ".join(result.reasons)
 
 
-def test_rejects_neutral_fundamental_bias(monkeypatch) -> None:
+def test_rejects_neutral_fundamental_bias_without_technical_structure(monkeypatch) -> None:
     regime = RegimeSnapshot(
         instrument="EURUSD",
         timeframe="15M",
@@ -147,3 +149,44 @@ def test_rejects_neutral_fundamental_bias(monkeypatch) -> None:
 
     assert result.status == "REJECTED"
     assert result.direction == "NEUTRAL"
+
+
+def test_rejects_conflicting_higher_timeframe_structure(monkeypatch) -> None:
+    regime = RegimeSnapshot(
+        instrument="EURUSD",
+        timeframe="15M",
+        regime="TRENDING",
+        atr=0.001,
+        baseline_atr=0.001,
+        volatility_ratio=1.0,
+        directional_efficiency=0.8,
+        range_to_atr=3.0,
+        sample_size=20,
+    )
+    monkeypatch.setattr(setup_analysis, "detect_regime", lambda _: regime)
+    monkeypatch.setattr(setup_analysis, "detect_structure", lambda _: StructureSnapshot((), ()))
+    monkeypatch.setattr(setup_analysis, "detect_liquidity_sweeps", lambda _, levels: ())
+    monkeypatch.setattr(setup_analysis, "detect_displacements", lambda _: ())
+    monkeypatch.setattr(setup_analysis, "detect_break_retests", lambda _, levels, tolerance: ())
+
+    bearish = StructureEvent(
+        instrument="EURUSD",
+        timeframe="1H",
+        timestamp=datetime(2026, 1, 2, 11, tzinfo=UTC),
+        price=Decimal("1.1000"),
+        kind="BOS",
+        direction="BEARISH",
+        broken_swing=object(),
+    )
+    result = setup_analysis.detect_setup_candidate(
+        [candle()],
+        pair_bias=pair_bias("BUY"),
+        htf_structure=(
+            structure_snapshot("4H"),
+            StructureSnapshot((), (bearish,)),
+        ),
+    )
+
+    assert result.status == "REJECTED"
+    assert result.direction == "NEUTRAL"
+    assert any("not aligned" in reason for reason in result.reasons)
