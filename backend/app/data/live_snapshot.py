@@ -146,4 +146,6 @@ def _instrument_currencies(instrument: str) -> tuple[str, str]:
         return "XAU", "USD"
     if len(pair) == 6 and pair.isalpha():
         return pair[:3], pair[3:]
-    raise ValueError("instrument must be a supported six-letter pair or XAUUSD broker symbol")
+    raise ValueError(
+        "instrument must be a supported six-letter pair or XAUUSD broker symbol"
+    )
