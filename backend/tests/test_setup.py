@@ -44,7 +44,9 @@ def structure_snapshot(timeframe: str) -> StructureSnapshot:
     return StructureSnapshot(swings=(), events=(event,))
 
 
-def test_builds_candidate_from_technical_alignment_even_when_fundamentals_conflict(monkeypatch) -> None:
+def test_builds_candidate_from_technical_alignment_even_when_fundamentals_conflict(
+    monkeypatch,
+) -> None:
     level = LiquidityLevel(
         instrument="EURUSD",
         timeframe="15M",
