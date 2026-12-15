@@ -1,6 +1,9 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
+# Ruff reports I001 for this otherwise valid first-party import block.
+# ruff: noqa: I001
+
 from app.data.http import ProviderError
 from app.data.live_snapshot import LiveMarketSnapshotBuilder
 from app.models.market import Quote
