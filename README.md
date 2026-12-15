@@ -2,13 +2,15 @@
 
 A Python-based forex market-analysis engine with a deterministic trade-validation pipeline.
 
-Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It produces analysis and reports; it can optionally place orders on an MT5 **demo** account (see [Demo setup](docs/demo-trading-setup.md)); it never trades real-money accounts.
+Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It can produce analysis and reports and includes an optional **MT5 demo-only execution path**.
 
 ## Current status
 
-Trade Oracle is a development-stage analytical engine. It has provider adapters, a six-instrument scan, Telegram reporting components, and a test suite. It is not a production trading service.
+Trade Oracle is a development-stage analytical engine, not a production trading service. It has provider adapters, a six-instrument scan, Telegram reporting components, historical diagnostic tools, and a demo-only MT5 execution implementation.
 
-The repository does not include a user-facing web application or verified live-performance results. Demo order placement is untested against a live MT5 terminal. A passing test suite does not establish profitability.
+The MT5 execution path has automated tests but has **not yet been validated against a connected broker terminal**. It refuses live accounts. A passing test suite does not establish execution reliability or profitability.
+
+There is no user-facing web application and no independently verified live-performance record.
 
 ## Analysis pipeline
 
@@ -34,33 +36,57 @@ The default live runner uses:
 
 Additional adapters are available for FRED, Trading Economics, and Groq. They are not all part of the default analysis path. See [Data providers](docs/data-providers.md) for details and environment variables.
 
+## Demo trading (MT5 / Windows)
+
+The optional demo trader connects to an already logged-in MetaTrader 5 desktop terminal on Windows. It uses broker-reported symbol specifications for position sizing, applies a fail-closed execution gate, records actions in a local journal, and supports an emergency stop.
+
+Start with the read-only account and symbol diagnostic:
+
+```powershell
+python scripts/check_mt5_demo.py
+```
+
+Then run the trader in dry-run mode first:
+
+```powershell
+python scripts/run_demo_trader.py --once
+```
+
+Only after reviewing the diagnostics and dry-run output should demo order submission be enabled:
+
+```powershell
+python scripts/run_demo_trader.py --demo-orders --once
+```
+
+See [Demo trading setup](docs/demo-trading-setup.md). The execution adapter is demo-only; do not add live-account execution.
+
 ## Setup
 
 Requires Python 3.13 or newer.
 
-```bash
+```powershell
 git clone https://github.com/Allhaildahking/Trade-Oracle.git
 cd Trade-Oracle
 python -m venv .venv
-source .venv/bin/activate
+.venv\\Scripts\\Activate.ps1
 python -m pip install -e ".[dev]"
 ```
 
-On Windows PowerShell, activate the environment with:
+For the MT5 demo integration on Windows, install the optional dependency group:
 
 ```powershell
-.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev,mt5]"
 ```
 
-Copy `.env.example` to `.env` and add the provider credentials you intend to use. Never commit real credentials.
+Copy `.env.example` to `.env` and add only the provider credentials you need. Never commit real credentials.
 
 ## Checks
 
-Run the test suite and linter from the repository root:
+Run from the repository root:
 
-```bash
-pytest
+```powershell
 ruff check .
+pytest
 ```
 
 ## Repository layout
@@ -71,23 +97,23 @@ ruff check .
 | `backend/app/data/` | Market-data and external-provider adapters |
 | `backend/app/models/` | Typed data models |
 | `backend/app/delivery/` | Telegram delivery |
-| `backend/app/backtesting/` | Technical-only historical adapter for diagnostics |
+| `backend/app/execution/` | MT5 demo broker, execution gate, sizing, journal, and auto trader |
+| `backend/app/backtesting/` | Historical diagnostics and backtesting |
 | `backend/tests/` | Automated tests |
 | `calendar/` | Economic-calendar feed used by the project |
 | `docs/` | Technical and provider documentation |
+| `scripts/` | Local diagnostics and runner commands |
 
 ## Important limitations
 
-- No broker connection or order execution.
-- No user-facing frontend.
-- No independently verified profitability or live track record.
-- Historical diagnostics do not reproduce the full live decision pipeline, including fundamental and news filters.
-- Data availability, provider limits, and third-party service terms affect operation.
+- Demo order placement has not yet been verified against a connected MT5 terminal.
+- No user-facing frontend or multi-user broker connection service exists.
+- No independently verified profitability or live track record exists.
+- Historical diagnostics do not reproduce the full live decision pipeline, including all fundamental and news filters.
+- Data availability, provider limits, broker contract specifications, and third-party service terms affect operation.
 
-Trade Oracle is a research and analysis tool, not financial advice. Any live use requires independent validation, realistic execution-cost testing, and risk controls.
+Trade Oracle is a research and analysis tool, not financial advice. Any live use would require independent validation, realistic execution-cost testing, and risk controls. The current execution implementation is intentionally restricted to demo accounts.
 
 ---
 
 Maintained by [Allhaildahking](https://github.com/Allhaildahking).
-For 
-Software Gap
