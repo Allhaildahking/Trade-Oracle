@@ -23,8 +23,8 @@ def test_v1_core_instruments() -> None:
 
 
 def test_weighting_rule() -> None:
-    assert FUNDAMENTAL_WEIGHT == 0.51
-    assert TECHNICAL_WEIGHT == 0.49
+    assert FUNDAMENTAL_WEIGHT == 0.15
+    assert TECHNICAL_WEIGHT == 0.85
     assert FUNDAMENTAL_WEIGHT + TECHNICAL_WEIGHT == 1.0
 
 
