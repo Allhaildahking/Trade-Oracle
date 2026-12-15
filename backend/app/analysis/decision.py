@@ -38,8 +38,17 @@ class DecisionContext:
         technical_score: float,
         **kwargs: object,
     ) -> DecisionContext:
+        setup = kwargs.get("setup")
+        setup_direction = getattr(setup, "direction", None)
+        # Opposing fundamentals do not add confidence to a technical thesis.
+        # They remain visible in the analysis reasons as contextual evidence.
+        fundamental_score = (
+            fundamental_strength(pair_bias)
+            if setup_direction in (None, "NEUTRAL", pair_bias.direction)
+            else 0.0
+        )
         return cls(
-            fundamental_score=fundamental_strength(pair_bias),
+            fundamental_score=fundamental_score,
             technical_score=technical_score,
             pair_bias=pair_bias,
             **kwargs,
