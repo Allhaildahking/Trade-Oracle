@@ -58,7 +58,7 @@ Only after reviewing the diagnostics and dry-run output should demo order submis
 python scripts/run_demo_trader.py --demo-orders --once
 ```
 
-See [Demo trading setup](docs/demo-trading-setup.md). The execution adapter is demo-only; do not add live-account execution.
+See [Demo trading setup](docs/demo-trading-setup.md). The execution adapter is demo-only; do not add live-account execution. Never enter or store MT5 passwords in Trade Oracle configuration, source files, journals, or chat.
 
 ## Setup
 
