@@ -31,7 +31,12 @@ def pair_bias(direction: str) -> PairBias:
     return PairBias("EURUSD", base, quote, Decimal("3"), direction, ("context",))
 
 
-def structure_snapshot(timeframe: str, *, kind: str = "BOS", direction: str = "BULLISH") -> StructureSnapshot:
+def structure_snapshot(
+    timeframe: str,
+    *,
+    kind: str = "BOS",
+    direction: str = "BULLISH",
+) -> StructureSnapshot:
     event = StructureEvent(
         instrument="EURUSD",
         timeframe=timeframe,
@@ -115,7 +120,11 @@ def test_builds_candidate_from_technical_alignment_even_when_fundamentals_confli
     monkeypatch.setattr(setup_analysis, "detect_structure", lambda _: StructureSnapshot((), ()))
     monkeypatch.setattr(setup_analysis, "detect_liquidity_sweeps", lambda _, levels: (sweep,))
     monkeypatch.setattr(setup_analysis, "detect_displacements", lambda _: (displacement,))
-    monkeypatch.setattr(setup_analysis, "detect_break_retests", lambda _, levels, tolerance: (break_retest,))
+    monkeypatch.setattr(
+        setup_analysis,
+        "detect_break_retests",
+        lambda _, levels, tolerance: (break_retest,),
+    )
 
     result = setup_analysis.detect_setup_candidate(
         [candle()],
