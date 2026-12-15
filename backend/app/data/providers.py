@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 from app.analysis.runner import OracleRunner
-from app.data.alpha_vantage import AlphaVantageNewsProvider
 from app.data.finance_calendar import FinanceCalendarProvider
+from app.data.gdelt import GDELTNewsProvider
 from app.data.twelve_data import TwelveDataProvider
 
 
@@ -15,5 +15,5 @@ def build_oracle_runner() -> OracleRunner:
     return OracleRunner(
         market=TwelveDataProvider(),
         calendar=FinanceCalendarProvider(max_age=timedelta(hours=12)),
-        news=AlphaVantageNewsProvider(),
+        news=GDELTNewsProvider(),
     )

@@ -7,7 +7,7 @@ The trader is restricted to MT5 demo accounts. It refuses to start on a live acc
 - A Windows PC or Windows VPS.
 - MetaTrader 5 desktop installed and logged in to your broker's **demo** account.
 - Python 3.13 or newer.
-- An Alpha Vantage API key for the current news provider.
+- Internet access for the free GDELT news endpoint (no API key required).
 
 In MT5, open **Tools > Options > Expert Advisors** and enable **Allow algorithmic trading**. Keep the terminal open while Trade Oracle runs.
 
@@ -26,15 +26,14 @@ In MT5, open **Tools > Options > Expert Advisors** and enable **Allow algorithmi
 2. Create a `.env` file in the project folder:
 
    ```dotenv
-   ALPHA_VANTAGE_API_KEY=your_key
    MT5_DEFAULT_SYMBOL=XAUUSD
-   MT5_SYMBOL_MAP=EURUSD=EURUSDm,GBPUSD=GBPUSDm,USDJPY=USDJPYm,USDCHF=USDCHFm,XAUUSD=XAUUSDm,USDCAD=USDCADm
+   MT5_SYMBOL_MAP=EURUSD=YOUR_EURUSD_SYMBOL,GBPUSD=YOUR_GBPUSD_SYMBOL,USDJPY=YOUR_USDJPY_SYMBOL,USDCHF=YOUR_USDCHF_SYMBOL,XAUUSD=XAUUSDmicro,USDCAD=YOUR_USDCAD_SYMBOL
    MT5_SERVER_UTC_OFFSET_HOURS=0
    TELEGRAM_BOT_TOKEN=
    TELEGRAM_CHAT_ID=
    ```
 
-   - Replace every example broker symbol with the exact name shown in your MT5 Market Watch. The values above are examples, not Deriv-specific guarantees.
+   - Replace each placeholder with the exact name shown in your MT5 Market Watch. The gold mapping above uses the Deriv demo symbol verified for this setup: `XAUUSDmicro`.
    - `MT5_DEFAULT_SYMBOL` is Trade Oracle's internal symbol used by the read-only diagnostic; `MT5_SYMBOL_MAP` translates internal names to the broker's exact names.
    - The offset is the broker server clock minus UTC. Start at `0`; if the detected offset differs, the trader blocks entries and tells you the value to configure.
    - Never commit `.env`, enter your MT5 password into Trade Oracle, or share broker credentials.

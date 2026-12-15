@@ -32,7 +32,7 @@ The default scan covers EURUSD, GBPUSD, USDJPY, USDCHF, XAUUSD, and a sixth inst
 The default live runner uses:
 - **Twelve Data** for candles and quotes.
 - **Finance calendar adapter** for scheduled economic events.
-- **Alpha Vantage** for market news and sentiment.
+- **GDELT DOC 2.0** for free, keyless market-news headlines. GDELT article lists do not provide per-article FX sentiment scores; no sentiment is fabricated.
 
 Additional adapters are available for FRED, Trading Economics, and Groq. They are not all part of the default analysis path. See [Data providers](docs/data-providers.md) for details and environment variables.
 
@@ -78,7 +78,7 @@ For the MT5 demo integration on Windows, install the optional dependency group:
 python -m pip install -e ".[dev,mt5]"
 ```
 
-Copy `.env.example` to `.env` and add only the provider credentials you need. Never commit real credentials.
+Copy `.env.example` to `.env` and add only the provider credentials you need. The GDELT news adapter requires no API key. Set `MT5_SYMBOL_MAP=XAUUSD=XAUUSDmicro` for the Deriv gold symbol confirmed in the current demo setup. Never commit real credentials.
 
 ## Checks
 

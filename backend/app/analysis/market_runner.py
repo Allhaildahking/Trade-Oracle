@@ -44,6 +44,12 @@ class MarketRunner:
                     calendar=self.oracle.calendar,
                     news=self.oracle.news,
                 ).build(instruments, checked_at=now)
+                if snapshot.news_error is not None:
+                    reason = f"DATA_ERROR: news provider unavailable ({snapshot.news_error})"
+                    analyses = tuple(
+                        _blocked_analysis(instrument, reason) for instrument in instruments
+                    )
+                    return _build_scan(analyses, instruments), analyses
             except ProviderError as exc:
                 analyses = tuple(
                     _blocked_analysis(
