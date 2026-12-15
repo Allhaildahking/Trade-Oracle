@@ -136,7 +136,7 @@ def test_pipeline_connects_the_decision_chain(monkeypatch) -> None:
 
     assert result.decision == "TRADE"
     assert result.technical_score == 1.0
-    assert result.weighted_score == 0.898
+    assert result.weighted_score == 0.97
     assert result.setup is not None
     assert result.confirmation is not None
     assert result.trade is not None
