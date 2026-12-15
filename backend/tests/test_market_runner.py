@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 # Ruff currently reports I001 for this valid first-party import block.
 # Keep the test imports explicit while the upstream import-sort behavior is resolved.
@@ -85,3 +86,32 @@ def test_market_runner_renders_report_from_same_scan() -> None:
     assert "1. XAUUSD | NO_TRADE | score=0.500 | direction=N/A | RR=N/A" in report
     assert "6. EURUSD | NO_TRADE | score=0.500 | direction=N/A | RR=N/A" in report
     assert tuple(item.instrument for item in analyses) == ACTIVE
+
+
+
+def test_market_runner_blocks_all_pairs_when_news_provider_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.analysis.market_runner as market_runner_module
+
+    oracle = FakeOracle()
+    oracle.market = object()
+    oracle.calendar = object()
+    oracle.news = object()
+
+    class FailedNewsSnapshot:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def build(self, instruments, *, checked_at):
+            return SimpleNamespace(news_error="GDELT timeout")
+
+    monkeypatch.setattr(
+        market_runner_module, "LiveMarketSnapshotBuilder", FailedNewsSnapshot
+    )
+    result, analyses = MarketRunner(oracle=oracle).scan(checked_at=CHECKED_AT)
+
+    assert result.active_instruments == ACTIVE
+    assert all(item.decision == "BLOCKED" for item in analyses)
+    assert all("news provider unavailable" in item.reasons[0] for item in analyses)
+    assert oracle.instruments == []
