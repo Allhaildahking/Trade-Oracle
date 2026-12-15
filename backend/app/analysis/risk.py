@@ -30,9 +30,11 @@ def validate_trade(
     news_lookahead_minutes: int = 240,
     max_spread_ratio: Decimal = Decimal("0.10"),
 ) -> RiskValidation:
-    """Apply deterministic safety gates without executing a trade.
+    """Apply deterministic execution-safety gates without executing a trade.
 
-    Missing economic-calendar data is treated as blocked rather than safe.
+    Economic-calendar availability and high-impact releases remain hard gates.
+    Directional fundamental disagreement is recorded as context, not a veto:
+    the technical thesis is the primary source of direction.
     """
     if expiry <= timedelta(0):
         raise ValueError("expiry must be positive")
@@ -69,10 +71,9 @@ def validate_trade(
         reasons.append(f"regime {setup_regime} passes the regime gate")
 
     if not fundamental_aligned:
-        reasons.append("fundamental and technical direction are in conflict")
-        blocking = True
+        reasons.append("fundamental context conflicts with the technical thesis; not a veto")
     else:
-        reasons.append("fundamental and technical direction are aligned")
+        reasons.append("fundamental context does not conflict with the technical thesis")
 
     if quote is None:
         reasons.append("live quote/spread is unavailable")
@@ -102,7 +103,6 @@ def validate_trade(
             event
             for event in economic_events
             if event.importance.upper() in CRITICAL_IMPORTANCE
-            # Do not open a trade that would still be running at the release.
             and -news_blocking_minutes * 60
             <= (event.timestamp - checked_at).total_seconds()
             <= max(news_blocking_minutes, news_lookahead_minutes) * 60
