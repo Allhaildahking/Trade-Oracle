@@ -156,10 +156,25 @@ class AutoTrader:
             return [clock_problem]
 
         _, analyses = self.scanner.scan(checked_at=self.clock())
-        log = [
-            f"{a.instrument}: {a.decision} - {a.reasons[-1] if a.reasons else ''}"
-            for a in analyses
-        ]
+        log = []
+        news_warnings = sorted({
+            reason
+            for analysis in analyses
+            for reason in analysis.reasons
+            if reason.startswith("NEWS_UNAVAILABLE:")
+        })
+        for analysis in analyses:
+            technical_reasons = tuple(
+                reason
+                for reason in analysis.reasons
+                if not reason.startswith("NEWS_UNAVAILABLE:")
+            )
+            detail = "; ".join(technical_reasons)
+            log.append(
+                f"{analysis.instrument}: {analysis.decision}"
+                + (f" - {detail}" if detail else "")
+            )
+        log.extend(f"SCAN WARNING: {warning}" for warning in news_warnings)
         candidates = sorted(
             (a for a in analyses if a.decision == "TRADE"),
             key=lambda a: a.weighted_score,
