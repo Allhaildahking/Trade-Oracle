@@ -51,21 +51,25 @@ def _require_fresh(rows: list, max_age: timedelta) -> None:
             continue
     if not scraped:
         raise ProviderError("Economic calendar feed has no refresh time")
+
+    now = datetime.now(UTC)
+    age = now - max(scraped)
+    if age > max_age:
+        raise ProviderError(
+            f"Economic calendar feed is stale ({int(age.total_seconds() // 3600)}h old)"
+        )
+    if age < timedelta(minutes=-5):
+        raise ProviderError("Economic calendar feed refresh time is in the future")
+
     stamps = []
     for row in rows:
         try:
             stamps.append(_parse_datetime(row["datetime_utc"]))
         except (KeyError, TypeError, ValueError):
             continue
-    now = datetime.now(UTC)
     day = timedelta(days=1)
     if not stamps or not (min(stamps) - day <= now <= max(stamps) + day):
         raise ProviderError("Economic calendar feed does not cover the current time")
-    age = now - max(scraped)
-    if age > max_age:
-        raise ProviderError(
-            f"Economic calendar feed is stale ({int(age.total_seconds() // 3600)}h old)"
-        )
 
 
 class FinanceCalendarProvider(EconomicCalendarProvider):
