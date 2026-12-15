@@ -27,15 +27,17 @@ In MT5, open **Tools > Options > Expert Advisors** and enable **Allow algorithmi
 
    ```dotenv
    ALPHA_VANTAGE_API_KEY=your_key
-   MT5_SYMBOL_MAP=EURUSD=EURUSDm,GBPUSD=GBPUSDm,USDJPY=USDJPYm,USDCHF=USDCHFm,XAUUSD=XAUUSDm
-   MT5_SERVER_UTC_OFFSET_HOURS=2
+   MT5_DEFAULT_SYMBOL=XAUUSD
+   MT5_SYMBOL_MAP=EURUSD=EURUSDm,GBPUSD=GBPUSDm,USDJPY=USDJPYm,USDCHF=USDCHFm,XAUUSD=XAUUSDm,USDCAD=USDCADm
+   MT5_SERVER_UTC_OFFSET_HOURS=0
    TELEGRAM_BOT_TOKEN=
    TELEGRAM_CHAT_ID=
    ```
 
-   - Replace the example MT5 symbols with the exact names shown in your broker's Market Watch.
-   - The offset is the broker server clock minus UTC. If the detected offset differs, the trader blocks entries until the setting is corrected.
-   - Never commit `.env` or share broker credentials.
+   - Replace every example broker symbol with the exact name shown in your MT5 Market Watch. The values above are examples, not Deriv-specific guarantees.
+   - `MT5_DEFAULT_SYMBOL` is Trade Oracle's internal symbol used by the read-only diagnostic; `MT5_SYMBOL_MAP` translates internal names to the broker's exact names.
+   - The offset is the broker server clock minus UTC. Start at `0`; if the detected offset differs, the trader blocks entries and tells you the value to configure.
+   - Never commit `.env`, enter your MT5 password into Trade Oracle, or share broker credentials.
 
 3. Run the read-only terminal diagnostic:
 
