@@ -21,8 +21,8 @@ import time
 from app.analysis.market_runner import MarketRunner
 from app.analysis.runner import OracleRunner
 from app.analysis.scanner import DEFAULT_ACTIVE_INSTRUMENTS
-from app.data.gdelt import GDELTNewsProvider
 from app.data.cache import CachedNewsProvider
+from app.data.gdelt import GDELTNewsProvider
 from app.data.ff_export import LiveCalendarProvider
 from app.delivery.telegram import TelegramSender
 from app.execution.auto_trader import AutoTrader
