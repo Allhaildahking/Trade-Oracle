@@ -134,3 +134,19 @@ def test_xauusd_micro_symbol_matches_usd_calendar_events() -> None:
     from app.analysis.risk import _instrument_currencies
 
     assert _instrument_currencies("XAUUSDmicro") == ("XAU", "USD")
+
+def test_fundamental_disagreement_does_not_veto_technical_trade() -> None:
+    result = validate_trade(
+        trade=trade(),
+        confirmation=confirmation(),
+        setup_regime="TRENDING",
+        fundamental_aligned=False,
+        checked_at=datetime(2026, 1, 2, 12, tzinfo=UTC),
+        quote=quote(),
+        economic_events=event(),
+    )
+
+    assert result.decision == "TRADE"
+    assert result.valid is True
+    assert any("not a veto" in reason for reason in result.reasons)
+
