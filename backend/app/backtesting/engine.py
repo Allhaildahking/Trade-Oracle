@@ -56,12 +56,12 @@ def _ask_ohlc(
 class BacktestConfig:
     starting_equity: Decimal
     max_risk_per_trade_cash: Decimal = Decimal("3.50")
-    risk_above_cash_threshold_percent: Decimal = Decimal("10")
+    risk_above_cash_threshold_percent: Decimal = Decimal("1")
     cash_risk_balance_threshold: Decimal = Decimal("15")
     high_confidence_score_threshold: Decimal = Decimal("0.70")
     low_confidence_risk_multiplier: Decimal = Decimal("0.50")
-    daily_loss_below_threshold_percent: Decimal = Decimal("20")
-    daily_loss_at_or_above_threshold_percent: Decimal = Decimal("10")
+    daily_loss_below_threshold_percent: Decimal = Decimal("3")
+    daily_loss_at_or_above_threshold_percent: Decimal = Decimal("2")
     reduced_risk_balance_threshold: Decimal = Decimal("30")
     commission_per_lot_round_turn: Decimal = _ZERO
     slippage_ticks_per_side: Decimal = Decimal("0")
