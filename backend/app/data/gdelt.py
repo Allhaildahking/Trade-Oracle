@@ -30,13 +30,19 @@ _CURRENCY_TERMS: dict[str, tuple[str, ...]] = {
 
 _CURRENCY_PATTERNS: dict[str, re.Pattern[str]] = {
     "EUR": re.compile(r"\b(euro|ECB|European Central Bank)\b", re.I),
-    "GBP": re.compile(r"\b(sterling|British pound|Bank of England|BoE)\b", re.I),
+    "GBP": re.compile(
+        r"\b(sterling|British pound|Bank of England|BoE)\b", re.I
+    ),
     "USD": re.compile(r"\b(US dollar|U\.S\. dollar|Federal Reserve|Fed)\b", re.I),
     "JPY": re.compile(r"\b(yen|Bank of Japan|BOJ)\b", re.I),
     "CHF": re.compile(r"\b(Swiss franc|Swiss National Bank|SNB)\b", re.I),
     "CAD": re.compile(r"\b(Canadian dollar|Bank of Canada)\b", re.I),
-    "AUD": re.compile(r"\b(Australian dollar|Reserve Bank of Australia|RBA)\b", re.I),
-    "NZD": re.compile(r"\b(New Zealand dollar|Reserve Bank of New Zealand|RBNZ)\b", re.I),
+    "AUD": re.compile(
+        r"\b(Australian dollar|Reserve Bank of Australia|RBA)\b", re.I
+    ),
+    "NZD": re.compile(
+        r"\b(New Zealand dollar|Reserve Bank of New Zealand|RBNZ)\b", re.I
+    ),
     "XAU": re.compile(r"\b(gold|bullion|precious metals?)\b", re.I),
 }
 
