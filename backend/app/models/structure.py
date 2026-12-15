@@ -20,6 +20,7 @@ class SwingPoint:
     price: Decimal
     kind: SwingKind
     index: int
+    confirmation_index: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
