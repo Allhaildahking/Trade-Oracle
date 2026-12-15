@@ -8,7 +8,7 @@ analysis layer.
 from __future__ import annotations
 
 from collections import deque
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import os
 import time
@@ -33,6 +33,13 @@ INSTRUMENT_MAP = {
     "AUDUSD": "AUD/USD",
     "NZDUSD": "NZD/USD",
     "XAUUSD": "XAU/USD",
+}
+
+_CANDLE_LENGTH = {
+    "4H": timedelta(hours=4),
+    "1H": timedelta(hours=1),
+    "15M": timedelta(minutes=15),
+    "5M": timedelta(minutes=5),
 }
 
 _CREDIT_LIMIT = 8
@@ -114,7 +121,11 @@ class TwelveDataProvider(MarketDataProvider):
                     source=self.name,
                 )
             )
-        return sorted(candles, key=lambda candle: candle.timestamp)
+        now = datetime.now(UTC)
+        return sorted(
+            (c for c in candles if c.timestamp + _CANDLE_LENGTH[timeframe] <= now),
+            key=lambda candle: candle.timestamp,
+        )
 
     def get_quote(self, instrument: str) -> Quote:
         if instrument not in INSTRUMENT_MAP:

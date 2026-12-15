@@ -6,6 +6,7 @@ from datetime import datetime
 
 from app.analysis.confirmation_5m import confirm_5m
 from app.analysis.decision import DecisionContext, decide
+from app.analysis.liquidity import map_liquidity
 from app.analysis.risk import validate_trade
 from app.analysis.setup import detect_setup_candidate
 from app.analysis.structure import detect_structure
@@ -36,7 +37,7 @@ def analyze_pair(
     pair_bias: PairBias,
     liquidity_levels: tuple[LiquidityLevel, ...] = (),
     quote: Quote | None = None,
-    economic_events: tuple[EconomicEvent, ...] = (),
+    economic_events: tuple[EconomicEvent, ...] | None = None,
     checked_at: datetime,
     duplicate_active: bool = False,
 ) -> OracleAnalysis:
@@ -52,6 +53,9 @@ def analyze_pair(
     _validate_candles(instrument, candles_1h, "1H")
     _validate_candles(instrument, candles_15m, "15M")
     _validate_candles(instrument, candles_5m, "5M")
+
+    if not liquidity_levels:
+        liquidity_levels = map_liquidity(candles_15m)
 
     htf_structure = (
         detect_structure(candles_4h),

@@ -11,7 +11,7 @@ from app.models.market import Quote
 from app.models.risk import RiskValidation
 from app.models.trade import TradeCandidate
 
-CRITICAL_IMPORTANCE = {"HIGH", "CRITICAL"}
+CRITICAL_IMPORTANCE = {"HIGH", "CRITICAL", "RED"}
 DEFAULT_EXPIRY = timedelta(minutes=30)
 
 
@@ -23,10 +23,11 @@ def validate_trade(
     fundamental_aligned: bool,
     checked_at: datetime,
     quote: Quote | None = None,
-    economic_events: tuple[EconomicEvent, ...] = (),
+    economic_events: tuple[EconomicEvent, ...] | None = None,
     duplicate_active: bool = False,
     expiry: timedelta = DEFAULT_EXPIRY,
     news_blocking_minutes: int = 30,
+    news_lookahead_minutes: int = 240,
     max_spread_ratio: Decimal = Decimal("0.10"),
 ) -> RiskValidation:
     """Apply deterministic safety gates without executing a trade.
@@ -93,7 +94,7 @@ def validate_trade(
         else:
             reasons.append("spread is acceptable relative to trade risk")
 
-    if not economic_events:
+    if economic_events is None:
         reasons.append("economic-calendar context is unavailable")
         blocking = True
     else:
@@ -101,8 +102,10 @@ def validate_trade(
             event
             for event in economic_events
             if event.importance.upper() in CRITICAL_IMPORTANCE
-            and abs((event.timestamp - checked_at).total_seconds())
-            <= news_blocking_minutes * 60
+            # Do not open a trade that would still be running at the release.
+            and -news_blocking_minutes * 60
+            <= (event.timestamp - checked_at).total_seconds()
+            <= max(news_blocking_minutes, news_lookahead_minutes) * 60
             and event.currency in _instrument_currencies(trade.instrument)
         )
         if nearby:
@@ -152,8 +155,9 @@ def validate_trade(
 
 
 def _instrument_currencies(instrument: str) -> tuple[str, ...]:
-    if instrument == "XAUUSD":
+    symbol = instrument.upper()
+    if symbol.startswith("XAUUSD"):
         return ("XAU", "USD")
-    if len(instrument) == 6:
-        return (instrument[:3], instrument[3:])
-    return (instrument,)
+    if len(symbol) == 6 and symbol.isalpha():
+        return (symbol[:3], symbol[3:])
+    return (symbol,)

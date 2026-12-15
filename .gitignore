@@ -26,3 +26,6 @@ data/local/
 .DS_Store
 .vscode/
 .idea/
+
+# Local trading record, calendar cache and stop switch
+trade-oracle-data/
