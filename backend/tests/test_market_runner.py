@@ -88,7 +88,6 @@ def test_market_runner_renders_report_from_same_scan() -> None:
     assert tuple(item.instrument for item in analyses) == ACTIVE
 
 
-
 def test_market_runner_blocks_all_pairs_when_news_provider_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
