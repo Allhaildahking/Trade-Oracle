@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from app.core.constants import TIMEFRAMES
 from app.data.base import EconomicCalendarProvider, MarketDataProvider, NewsProvider
+from app.data.http import ProviderError
 from app.models.fundamental import EconomicEvent, NewsItem
 from app.models.market import Candle, Quote, Timeframe
 
@@ -25,6 +26,7 @@ class LiveMarketSnapshot:
     checked_at: datetime
     instruments: tuple[str, ...]
     markets: dict[str, InstrumentSnapshot]
+    news_error: str | None = None
 
 
 class LiveMarketSnapshotBuilder:
@@ -74,14 +76,20 @@ class LiveMarketSnapshotBuilder:
                 end=checked_at + timedelta(hours=4),
             )
         )
-        all_news = tuple(
-            self.news.get_news(
-                currencies=all_currencies,
-                start=checked_at - timedelta(days=7),
-                end=checked_at,
-                limit=100,
+        news_error = None
+        try:
+            all_news = tuple(
+                self.news.get_news(
+                    currencies=all_currencies,
+                    start=checked_at - timedelta(days=7),
+                    end=checked_at,
+                    limit=100,
+                )
             )
-        )
+        except ProviderError as exc:
+            # Preserve the distinction between a valid empty feed and an outage.
+            all_news = ()
+            news_error = str(exc)
 
         markets: dict[str, InstrumentSnapshot] = {}
         for instrument in instruments:
@@ -116,6 +124,7 @@ class LiveMarketSnapshotBuilder:
             checked_at=checked_at,
             instruments=instruments,
             markets=markets,
+            news_error=news_error,
         )
 
 
@@ -133,6 +142,8 @@ _CURRENCY_COUNTRIES = {
 
 def _instrument_currencies(instrument: str) -> tuple[str, str]:
     pair = instrument.upper()
-    if len(pair) != 6 or not pair.isalpha():
-        raise ValueError("instrument must be a six-letter currency symbol")
-    return pair[:3], pair[3:]
+    if pair.startswith("XAUUSD"):
+        return "XAU", "USD"
+    if len(pair) == 6 and pair.isalpha():
+        return pair[:3], pair[3:]
+    raise ValueError("instrument must be a supported six-letter pair or XAUUSD broker symbol")
