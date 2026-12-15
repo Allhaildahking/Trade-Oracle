@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import json
@@ -99,6 +100,21 @@ def test_places_one_order_with_one_percent_risk_and_never_repeats(tmp_path):
 def test_dry_run_sends_nothing(tmp_path):
     broker = FakeBroker()
     trader(tmp_path, broker, send=False).run_cycle()
+    assert broker.orders == []
+
+
+def test_news_warning_does_not_hide_technical_decision(tmp_path):
+    broker = FakeBroker()
+    found = replace(
+        analysis(),
+        decision="NO_TRADE",
+        reasons=("no aligned 4H/1H structure", "NEWS_UNAVAILABLE: Provider HTTP 429"),
+    )
+    output = trader(tmp_path, broker, found, send=False).run_cycle()
+
+    assert "EURUSD: NO_TRADE - no aligned 4H/1H structure" in output
+    assert "SCAN WARNING: NEWS_UNAVAILABLE: Provider HTTP 429" in output
+    assert not any("NO_TRADE - NEWS_UNAVAILABLE" in line for line in output)
     assert broker.orders == []
 
 
