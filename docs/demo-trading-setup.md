@@ -1,48 +1,89 @@
 # Demo auto-trading setup (Windows)
 
-The trader **only works on MT5 demo accounts**. It refuses to start on a real account and re-checks before every order.
-You have no PC, so rent a Windows VPS (about 2 GB RAM) and use it from your phone with a remote-desktop app.
+The trader is restricted to MT5 demo accounts. It refuses to start on a live account and re-checks the account type before each order. Demo execution has not yet been validated against a connected broker terminal.
+
+## Prerequisites
+
+- A Windows PC or Windows VPS.
+- MetaTrader 5 desktop installed and logged in to your broker's **demo** account.
+- Python 3.13 or newer.
+- An Alpha Vantage API key for the current news provider.
+
+In MT5, open **Tools > Options > Expert Advisors** and enable **Allow algorithmic trading**. Keep the terminal open while Trade Oracle runs.
 
 ## One-time setup
-1. On the VPS install MetaTrader 5 and log in to your **demo** account. In MT5: Tools > Options > Expert Advisors > tick **Allow algorithmic trading**.
-2. Install Python 3.13, then in a terminal:
-   ```
+
+1. Open PowerShell and clone the repository:
+
+   ```powershell
    git clone https://github.com/Allhaildahking/Trade-Oracle.git
    cd Trade-Oracle
-   git switch claude/demo-auto-trading
+   python -m venv .venv
+   .venv\\Scripts\\Activate.ps1
    python -m pip install -e ".[dev,mt5]"
    ```
-3. Create a file named `.env` in the project folder:
-   ```
+
+2. Create a `.env` file in the project folder:
+
+   ```dotenv
    ALPHA_VANTAGE_API_KEY=your_key
    MT5_SYMBOL_MAP=EURUSD=EURUSDm,GBPUSD=GBPUSDm,USDJPY=USDJPYm,USDCHF=USDCHFm,XAUUSD=XAUUSDm
    MT5_SERVER_UTC_OFFSET_HOURS=2
-   TELEGRAM_BOT_TOKEN=optional
-   TELEGRAM_CHAT_ID=optional
+   TELEGRAM_BOT_TOKEN=
+   TELEGRAM_CHAT_ID=
    ```
-   - Symbol names differ per broker: copy them exactly from MT5's Market Watch.
-   - The offset is your broker's clock minus UTC. If it is wrong the trader tells you the right number and does not trade.
-   - The free Alpha Vantage plan allows about 25 requests a day. The trader uses about 8.
 
-## Step 1: dry run (no orders), 3 to 5 days
+   - Replace the example MT5 symbols with the exact names shown in your broker's Market Watch.
+   - The offset is the broker server clock minus UTC. If the detected offset differs, the trader blocks entries until the setting is corrected.
+   - Never commit `.env` or share broker credentials.
+
+3. Run the read-only terminal diagnostic:
+
+   ```powershell
+   python scripts/check_mt5_demo.py
+   ```
+
+   It should confirm the account is demo and print the selected symbol's quote and contract specifications. It does not submit orders.
+
+## Stage 1: dry run
+
+Run one scan without sending orders:
+
+```powershell
+python scripts/run_demo_trader.py --once
 ```
+
+Review the account, symbol, quote, calendar status, signal age, and proposed order details. Then run the normal dry-run loop for several trading sessions:
+
+```powershell
 python scripts/run_demo_trader.py
 ```
-It scans every 5 minutes and prints what it would do. Check that prices, news blocks and signals look sensible.
 
-## Step 2: demo orders
-```
-python scripts/run_demo_trader.py --demo-orders
+It scans after each completed five-minute candle. Dry-run mode does not submit orders.
+
+## Stage 2: demo orders
+
+Only after the read-only diagnostic and dry-run output have been reviewed:
+
+```powershell
+python scripts/run_demo_trader.py --demo-orders --once
 ```
 
-## Safety rules built in
-- Demo accounts only. About 1% of equity risked per trade, always with a stop loss and a 1:2.5 target.
-- One open position at a time, at most 3 trades a day, daily loss stop (3%, or 6% under 30 USD).
-- No entry if a high-impact (red) event for either currency is within the next 4 hours or the last 30 minutes.
-- Refuses stale prices, a calendar older than 3 hours, or one that does not cover today.
-- No new trades from Friday 17:00 UTC; trades are closed from Friday 20:00 UTC.
-- Every order is written to `trade-oracle-data/journal.jsonl` before it is sent, so a restart can never repeat it.
-- **Emergency stop:** create an empty file `trade-oracle-data/STOP`. Delete it to resume. The trader also creates it itself after any unclear order result.
+The `--once` flag limits this first execution test to one cycle. The continuous demo-order loop can be considered only after the first order, broker response, stop-loss, take-profit, position monitoring, and journal entry have all been verified.
+
+## Current safety controls
+
+- Demo accounts only; account type is checked at startup and before order submission.
+- Per-trade cash risk is capped by the configured equity tier; low technical-score setups receive half the normal tier budget.
+- One open position at a time and at most three order intents per day.
+- Daily realized-loss stop is 6% for equity below USD 30 and 3% for equity of USD 30 or more.
+- Stop-loss and take-profit are mandatory.
+- Stale quotes, stale signals, excessive entry drift, wide spreads, expired risk checks, and unsupported symbols are rejected.
+- High-impact calendar events block entries; the calendar cache is refused when stale or missing required coverage.
+- New entries stop before the weekend; bot positions are flattened during the configured Friday/weekend window.
+- Every order intent is journaled before submission to prevent accidental duplicate submissions after a restart.
+- **Emergency stop:** create `trade-oracle-data/STOP`. The trader halts new entries. Remove the file only after reviewing why it was created.
 
 ## What is not proven
-Passing tests only proves the code follows its rules. It has **not** been run against a real MT5 terminal here, and there is no evidence yet that the strategy makes money. Judge it on 50 to 100 recorded demo trades before thinking about real money.
+
+Automated tests validate code paths, not broker execution. The implementation has not yet been verified against your Deriv MT5 demo terminal. It has no independently established profitability. Keep this demo-only and record a meaningful sample of trades before considering any other use.
