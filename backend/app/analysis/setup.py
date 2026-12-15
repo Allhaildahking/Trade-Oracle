@@ -82,7 +82,7 @@ def detect_setup_candidate(
 
     if technical_direction is None:
         reasons.append(
-            "4H and 1H structure lack aligned latest BOS events; CHoCH is transitional"
+            "4H and 1H structure are not aligned: latest BOS events are missing or CHoCH is transitional"
         )
     else:
         reasons.append(f"4H and 1H BOS structure aligned: {technical_direction}")
