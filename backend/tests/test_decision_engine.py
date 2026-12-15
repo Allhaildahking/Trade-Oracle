@@ -77,9 +77,9 @@ def _context(**overrides: object) -> DecisionContext:
     return DecisionContext(**values)
 
 
-def test_weighted_score_uses_51_49() -> None:
+def test_weighted_score_uses_15_85() -> None:
     context = _context(fundamental_score=1.0, technical_score=0.0)
-    assert context.weighted_score == 0.51
+    assert context.weighted_score == 0.15
 
 
 def test_full_valid_pipeline_produces_trade() -> None:
