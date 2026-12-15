@@ -4,7 +4,7 @@ python scripts/run_demo_trader.py                  # dry run, never sends orders
 python scripts/run_demo_trader.py --demo-orders    # places orders on the demo account
 
 Settings (environment variables or a .env file in the project folder):
-ALPHA_VANTAGE_API_KEY (required), MT5_TERMINAL_PATH, MT5_SYMBOL_MAP
+MT5_TERMINAL_PATH, MT5_SYMBOL_MAP
 (for example XAUUSD=XAUUSDm,EURUSD=EURUSDm), MT5_SERVER_UTC_OFFSET_HOURS,
 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 """
@@ -21,7 +21,7 @@ import time
 from app.analysis.market_runner import MarketRunner
 from app.analysis.runner import OracleRunner
 from app.analysis.scanner import DEFAULT_ACTIVE_INSTRUMENTS
-from app.data.alpha_vantage import AlphaVantageNewsProvider
+from app.data.gdelt import GDELTNewsProvider
 from app.data.cache import CachedNewsProvider
 from app.data.ff_export import LiveCalendarProvider
 from app.delivery.telegram import TelegramSender
@@ -104,7 +104,7 @@ def main() -> int:
         oracle = OracleRunner(
             market=broker,
             calendar=LiveCalendarProvider(DATA / "calendar.json", notify=notify),
-            news=CachedNewsProvider(AlphaVantageNewsProvider(), ttl=timedelta(hours=3)),
+            news=CachedNewsProvider(GDELTNewsProvider(), ttl=timedelta(hours=3)),
         )
         trader = AutoTrader(
             broker=broker,
