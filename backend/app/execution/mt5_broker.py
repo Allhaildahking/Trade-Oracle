@@ -140,7 +140,7 @@ class MT5DemoBroker:
         return max(Decimal("0"), -total)
 
     def closed_deals(self, now: datetime) -> list[ClosedDeal]:
-        """Closing deals from the last 14 days for positions this bot opened."""
+        """Closing deals for bot positions across the full available broker history."""
         # Pull the full available account history; position lifecycles can outlive 14 days.
         deals = self._deals(datetime(2000, 1, 1, tzinfo=UTC), now)
         ours = {
@@ -206,7 +206,7 @@ class MT5DemoBroker:
         if position is None:
             return OrderResult(
                 "UNKNOWN",
-                f"broker reported a fill but position protection could not be verified: {protection_error}",
+                "broker fill protection could not be verified: " f"{protection_error}",
                 getattr(result, "order", None),
                 Decimal(str(getattr(result, "volume", volume))),
                 Decimal(str(getattr(result, "price", price))),
@@ -236,8 +236,13 @@ class MT5DemoBroker:
         if tick_size <= 0 or point <= 0:
             return OrderResult("REJECTED", "broker tick-size or point metadata is invalid")
         entry, sl, tp = map(Decimal, (str(price), str(stop_loss), str(take_profit)))
-        if any((value / tick_size) != (value / tick_size).to_integral_value() for value in (entry, sl, tp)):
-            return OrderResult("REJECTED", "entry, stop loss and take profit must align to broker tick size")
+        if any(
+            (value / tick_size) != (value / tick_size).to_integral_value()
+            for value in (entry, sl, tp)
+        ):
+            return OrderResult(
+                "REJECTED", "entry, stop loss and take profit must align to broker tick size"
+            )
         if direction == "BUY" and not (sl < entry < tp):
             return OrderResult("REJECTED", "BUY requires stop loss < entry < take profit")
         if direction == "SELL" and not (tp < entry < sl):
