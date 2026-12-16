@@ -284,7 +284,18 @@ class AutoTrader:
             return "skipped, stop file present"
 
         # Written before sending: a crash must never lead to a second order.
-        self.journal.append("INTENT", at=now, key=key, order=summary)
+        self.journal.append(
+            "INTENT",
+            at=now,
+            key=key,
+            order=summary,
+            instrument=instrument,
+            direction=trade.direction,
+            volume=str(approval.volume),
+            entry=str(trade.entry),
+            stop_loss=str(trade.stop_loss),
+            take_profit=str(trade.take_profit),
+        )
         try:
             result = self.broker.place_market_order(
                 instrument=instrument,
