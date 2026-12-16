@@ -12,6 +12,10 @@ The MT5 execution path has automated tests but has **not yet been validated agai
 
 There is no user-facing web application and no independently verified live-performance record.
 
+## Frontend
+
+A responsive, read-only local dashboard is available in `frontend/`. Open `frontend/index.html` in a browser and import a JSON analysis report to review scanner decisions and proposed levels. It does not connect to MT5 or submit orders. See [Frontend guide](docs/frontend.md).
+
 ## Analysis pipeline
 
 1. Collect market candles and quotes across 4H, 1H, 15M, and 5M timeframes.

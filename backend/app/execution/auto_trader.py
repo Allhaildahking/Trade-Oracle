@@ -131,6 +131,22 @@ class AutoTrader:
     def _stopped(self) -> bool:
         return self._halted or self.stop_file.exists()
 
+    def _unresolved_intents(self) -> list[str]:
+        """Return order intents with no definitive broker outcome in the journal."""
+        records = self.journal.records()
+        intents = {
+            record.get("key")
+            for record in records
+            if record.get("event") == "INTENT" and record.get("key")
+        }
+        resolved = {
+            record.get("key")
+            for record in records
+            if record.get("event") in ("FILLED", "REJECTED") and record.get("key")
+        }
+        return sorted(intents - resolved)
+
+
     def _tell(self, message: str) -> None:
         try:
             self.notify(message)
@@ -143,6 +159,12 @@ class AutoTrader:
             raise RuntimeError("Refusing to run: the connected account is not a demo account")
         self._protect_positions()
         self._record_results()
+        unresolved = self._unresolved_intents()
+        if unresolved:
+            self.halt(
+                "unresolved order intent(s) require broker-history reconciliation: "
+                + ", ".join(unresolved)
+            )
         if self._stopped():
             return [f"stopped: delete {self.stop_file} to resume"]
         if weekend_flatten_time(self.clock()):
@@ -269,10 +291,17 @@ class AutoTrader:
             self.halt(f"order outcome unknown for {summary}: {exc}")
             return "halted, check MT5"
         self.journal.append(result.status, key=key, detail=result.detail, ticket=result.ticket)
-        if result.status == "UNKNOWN":
-            self.halt(f"order outcome unknown for {summary}: {result.detail}")
-            return "halted, check MT5"
-        self._tell(f"{result.status}: {summary} ({result.detail})")
+        if result.status in ("UNKNOWN", "PARTIAL"):
+            self.halt(
+                f"order requires broker reconciliation for {summary}: "
+                f"{result.status} {result.detail}"
+            )
+            return f"halted, reconcile MT5 ({result.status.lower()})"
+        self._tell(
+            f"{result.status}: {summary} "
+            f"(filled={getattr(result, 'filled_volume', None)}, "
+            f"price={getattr(result, 'fill_price', None)}; {result.detail})"
+        )
         self._protect_positions()
         return f"{result.status.lower()}, {summary}"
 

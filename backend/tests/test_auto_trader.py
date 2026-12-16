@@ -185,13 +185,13 @@ class FakeMT5:
 
     def order_send(self, request):
         self.sent.append(request)
-        return NS(retcode=self.retcode, comment="c", order=5)
+        return NS(retcode=self.retcode, comment="c", order=5, volume=0.05, price=1.101)
 
 
 @pytest.mark.parametrize(
     ("trade_mode", "retcode", "status", "sends"),
     [(0, 10009, "FILLED", 1), (2, 10009, "REJECTED", 0), (1, 10009, "REJECTED", 0),
-     (0, 10006, "REJECTED", 1), (0, 10012, "UNKNOWN", 1)],
+     (0, 10006, "REJECTED", 1), (0, 10010, "PARTIAL", 1), (0, 10012, "UNKNOWN", 1)],
 )
 def test_broker_only_sends_on_demo(trade_mode, retcode, status, sends):
     mt5 = FakeMT5(trade_mode, retcode)
@@ -202,6 +202,9 @@ def test_broker_only_sends_on_demo(trade_mode, retcode, status, sends):
         stop_loss=D("1.09"), take_profit=D("1.13"),
     )
     assert result.status == status and len(mt5.sent) == sends
+    if status == "PARTIAL":
+        assert result.filled_volume == D("0.05")
+        assert result.fill_price == D("1.101")
     if sends:
         sent = mt5.sent[0]
         assert (sent["symbol"], sent["magic"], sent["type_filling"]) == ("EURUSDm", MAGIC, 1)
@@ -253,3 +256,21 @@ def test_dry_run_record_does_not_block_a_real_order(tmp_path):
     trader(tmp_path, broker, send=False).run_cycle()
     trader(tmp_path, broker, send=True).run_cycle()
     assert len(broker.orders) == 1
+
+
+def test_partial_fill_halts_and_does_not_claim_completion(tmp_path):
+    broker = FakeBroker(status="PARTIAL")
+    output = trader(tmp_path, broker).run_cycle()
+    assert any("halted, reconcile MT5 (partial)" in line for line in output)
+    assert (tmp_path / "STOP").exists()
+    assert len(broker.orders) == 1
+
+
+def test_unresolved_intent_after_restart_halts_all_new_entries(tmp_path):
+    broker = FakeBroker()
+    bot = trader(tmp_path, broker)
+    bot.journal.append("INTENT", at=NOW, key="EURUSD:BUY:unresolved", order="BUY")
+    output = bot.run_cycle()
+    assert broker.orders == []
+    assert (tmp_path / "STOP").exists()
+    assert any("stopped:" in line for line in output)

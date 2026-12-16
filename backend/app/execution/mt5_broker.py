@@ -14,16 +14,18 @@ from app.data.http import ProviderError
 from app.execution.mt5_market_data import MetaTrader5MarketDataProvider
 
 MAGIC = 26120901
-_DONE = {10008, 10009, 10010}  # placed, done, partially done
+_DONE = 10009  # TRADE_RETCODE_DONE; partial and placed are not full fills
 _DEAL_ENTRY_IN = 0
 _CLOSING_ENTRIES = {1, 2, 3}  # out, reverse, closed by opposite
 
 
 @dataclass(frozen=True, slots=True)
 class OrderResult:
-    status: str  # FILLED, REJECTED or UNKNOWN
+    status: str  # FILLED, PARTIAL, REJECTED or UNKNOWN
     detail: str
     ticket: int | None = None
+    filled_volume: Decimal | None = None
+    fill_price: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,11 +168,25 @@ class MT5DemoBroker:
         result = self.mt5.order_send(request)
         if result is None:
             return OrderResult("UNKNOWN", f"no reply from broker: {self.mt5.last_error()}")
-        if result.retcode not in _DONE:
-            # 10012 is a timeout: the order may or may not have reached the market.
-            status = "UNKNOWN" if result.retcode == 10012 else "REJECTED"
+        if result.retcode == 10010:  # TRADE_RETCODE_DONE_PARTIAL
+            return OrderResult(
+                "PARTIAL",
+                f"partial execution: {result.comment}",
+                getattr(result, "order", None),
+                Decimal(str(getattr(result, "volume", 0))) or None,
+                Decimal(str(getattr(result, "price", 0))) or None,
+            )
+        if result.retcode != _DONE:
+            # A placed order or timeout may still be active; reconcile before retrying.
+            status = "UNKNOWN" if result.retcode in (10008, 10012) else "REJECTED"
             return OrderResult(status, f"retcode {result.retcode}: {result.comment}")
-        return OrderResult("FILLED", f"retcode {result.retcode}", result.order)
+        return OrderResult(
+            "FILLED",
+            f"retcode {result.retcode}",
+            result.order,
+            Decimal(str(getattr(result, "volume", volume))),
+            Decimal(str(getattr(result, "price", price))),
+        )
 
     def _prepare(self, instrument, direction, volume, price, stop_loss, take_profit):
         if not self.get_account_snapshot().is_demo:
