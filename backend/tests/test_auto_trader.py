@@ -537,3 +537,41 @@ def test_mt5_bot_deals_preserve_all_fee_components():
     assert deals[1].swap == D("-0.1")
     assert deals[1].fee == D("-0.02")
     assert deals[1].net == D("4.58")
+
+
+def test_reconciler_journals_every_broker_deal_and_cost_component(tmp_path):
+    broker = FakeBroker()
+    broker.bot_positions = lambda: []
+    broker.bot_deals = lambda now: [
+        NS(
+            ticket=101, order_ticket=1001, position_id=11, symbol="EURUSD",
+            entry=0, deal_type=0, volume=D("0.1"), profit=D("0"),
+            commission=D("-0.2"), swap=D("0"), fee=D("-0.01"), net=D("-0.21"),
+        ),
+        NS(
+            ticket=102, order_ticket=1002, position_id=11, symbol="EURUSD",
+            entry=1, deal_type=1, volume=D("0.1"), profit=D("5"),
+            commission=D("-0.3"), swap=D("-0.1"), fee=D("-0.02"), net=D("4.58"),
+        ),
+    ]
+    broker.position_lifecycles = lambda now: [
+        NS(
+            position_id=11, entry_deals=(101,), exit_deals=(102,),
+            opened_volume=D("0.1"), closed_volume=D("0.1"),
+            net_realized=D("4.37"), open_volume=D("0"), issues=(),
+        )
+    ]
+    bot = trader(tmp_path, broker)
+
+    bot._record_results()
+    bot._reconcile_lifecycle()
+
+    records = bot.journal.records()
+    deal_records = [r for r in records if r["event"] == "BROKER_DEAL"]
+    assert [r["deal"] for r in deal_records] == [101, 102]
+    assert deal_records[0]["commission"] == "-0.2"
+    assert deal_records[1]["fee"] == "-0.02"
+    assert deal_records[1]["net"] == "4.58"
+    assert any(r["event"] == "CLOSED" and r["deal"] == 102 for r in records)
+    assert any(r["event"] == "LIFECYCLE_RECONCILED" for r in records)
+    assert not bot.stop_file.exists()
