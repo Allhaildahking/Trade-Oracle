@@ -73,17 +73,21 @@ def protection_issues(position: Any, info: Any, mt5: Any) -> list[str]:
     if tick_size <= 0:
         return [f"{symbol} {position.ticket}: broker tick size unavailable"]
     if stop_loss <= 0 or take_profit <= 0:
-        return [f"{symbol} {position.ticket}: missing broker-side SL or TP"]
-    if not aligned(stop_loss, tick_size):
+        issues.append(f"{symbol} {position.ticket}: missing broker-side SL or TP")
+    if stop_loss > 0 and not aligned(stop_loss, tick_size):
         issues.append(f"{symbol} {position.ticket}: SL is not tick-aligned")
-    if not aligned(take_profit, tick_size):
+    if take_profit > 0 and not aligned(take_profit, tick_size):
         issues.append(f"{symbol} {position.ticket}: TP is not tick-aligned")
     is_buy = position.type == mt5.ORDER_TYPE_BUY
     if open_price <= 0:
         issues.append(f"{symbol} {position.ticket}: broker entry price unavailable")
-    elif is_buy and not stop_loss < open_price < take_profit:
+    elif stop_loss > 0 and take_profit > 0 and is_buy and not (
+        stop_loss < open_price < take_profit
+    ):
         issues.append(f"{symbol} {position.ticket}: BUY SL/TP is on the wrong side of entry")
-    elif not is_buy and not take_profit < open_price < stop_loss:
+    elif stop_loss > 0 and take_profit > 0 and not is_buy and not (
+        take_profit < open_price < stop_loss
+    ):
         issues.append(f"{symbol} {position.ticket}: SELL SL/TP is on the wrong side of entry")
     return issues
 
