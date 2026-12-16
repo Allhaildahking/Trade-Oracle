@@ -183,6 +183,9 @@ class FakeMT5:
     def order_check(self, request):
         return NS(retcode=0, comment="")
 
+    def symbol_info_tick(self, symbol):
+        return NS(bid=1.1, ask=1.1002)
+
     def order_send(self, request):
         self.sent.append(request)
         return NS(retcode=self.retcode, comment="c", order=5, volume=0.05, price=1.101)
@@ -274,3 +277,12 @@ def test_unresolved_intent_after_restart_halts_all_new_entries(tmp_path):
     assert broker.orders == []
     assert (tmp_path / "STOP").exists()
     assert any("stopped:" in line for line in output)
+
+
+@pytest.mark.parametrize(("retcode", "closed"), [(10009, True), (10010, False), (10008, False), (10012, False)])
+def test_safety_close_only_reports_a_completed_close(retcode, closed):
+    mt5 = FakeMT5(retcode=retcode)
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+    position = NS(ticket=7, symbol="EURUSD", type=mt5.ORDER_TYPE_BUY, volume=0.1)
+    assert broker.close_position(position) is closed
