@@ -349,7 +349,11 @@ def test_protection_close_exception_persistently_halts(tmp_path):
 
     assert broker.orders == []
     assert bot.stop_file.exists()
-    assert any("close request failed: MT5 timeout" in item.get("reason", "") for item in bot.journal.records() if item["event"] == "HALT")
+    assert any(
+        "close request failed: MT5 timeout" in item.get("reason", "")
+        for item in bot.journal.records()
+        if item["event"] == "HALT"
+    )
     assert any("stopped:" in line for line in output)
 
 
@@ -364,7 +368,10 @@ def test_weekend_close_exception_persistently_halts(tmp_path):
     output = bot.run_cycle()
 
     assert bot.stop_file.exists()
-    assert any("close request failed: MT5 timeout" in item.get("reason", "") for item in bot.journal.records())
+    assert any(
+        "close request failed: MT5 timeout" in item.get("reason", "")
+        for item in bot.journal.records()
+    )
     assert output == ["weekend window: no new trades"]
 
 
