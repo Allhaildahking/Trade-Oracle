@@ -659,3 +659,53 @@ def test_reconciler_journals_every_broker_deal_and_cost_component(tmp_path):
     assert any(r["event"] == "CLOSED" and r["deal"] == 102 for r in records)
     assert any(r["event"] == "LIFECYCLE_RECONCILED" for r in records)
     assert not bot.stop_file.exists()
+
+
+def test_reprice_sell_converts_bid_chart_stop_to_ask_executable_levels():
+    original = analysis()
+    sell_trade = replace(
+        original.trade,
+        direction="SELL",
+        stop_loss=D("1.1020"),
+        take_profit=D("1.0950"),
+        invalidation=D("1.1020"),
+    )
+    sell_analysis = replace(original, trade=sell_trade)
+
+    result = reprice(
+        sell_analysis,
+        D("1.1000"),
+        D("0.00001"),
+        spread=D("0.00020"),
+    )
+
+    assert not isinstance(result, str)
+    assert result.trade.stop_loss == D("1.10220")
+    assert result.trade.take_profit == D("1.09450")
+    assert result.trade.risk_distance == D("0.00220")
+    assert result.trade.reward_distance / result.trade.risk_distance == D("2.5")
+
+
+def test_auto_trader_sends_sell_with_ask_side_protection(tmp_path):
+    broker = FakeBroker(price="1.1001")
+    original = analysis()
+    sell_trade = replace(
+        original.trade,
+        direction="SELL",
+        stop_loss=D("1.1020"),
+        take_profit=D("1.0950"),
+        invalidation=D("1.1020"),
+    )
+    sell_analysis = replace(original, trade=sell_trade)
+
+    trader(tmp_path, broker, sell_analysis).run_cycle()
+
+    assert len(broker.orders) == 1
+    order = broker.orders[0]
+    assert order["direction"] == "SELL"
+    assert order["price"] == D("1.1000")
+    assert order["stop_loss"] == D("1.10210")
+    assert order["take_profit"] == D("1.09475")
+    assert (order["stop_loss"] - order["price"]) == (
+        order["price"] - order["take_profit"]
+    ) / D("2.5")
