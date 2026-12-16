@@ -41,6 +41,7 @@ class ClosedDeal:
 @dataclass(frozen=True, slots=True)
 class BrokerDeal:
     ticket: int
+    time_msc: int
     order_ticket: int
     position_id: int
     symbol: str
@@ -178,6 +179,10 @@ class MT5DemoBroker:
             result.append(
                 BrokerDeal(
                     ticket=int(deal.ticket),
+                    time_msc=int(
+                        getattr(deal, "time_msc", 0)
+                        or int(getattr(deal, "time", 0) or 0) * 1000
+                    ),
                     order_ticket=int(getattr(deal, "order", 0) or 0),
                     position_id=position_id,
                     symbol=str(deal.symbol),
@@ -222,7 +227,7 @@ class MT5DemoBroker:
             entries: list[int] = []
             exits: list[int] = []
             issues: list[str] = []
-            for deal in sorted(items, key=lambda item: item.ticket):
+            for deal in sorted(items, key=lambda item: (item.time_msc, item.ticket)):
                 volume = deal.volume
                 if volume <= 0 or deal.deal_type not in (0, 1):
                     issues.append(f"deal {deal.ticket} has invalid volume or direction")
