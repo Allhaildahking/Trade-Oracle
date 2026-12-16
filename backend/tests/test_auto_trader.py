@@ -476,3 +476,102 @@ def test_unavailable_deal_history_persistently_halts(tmp_path):
         "closing-deal history unavailable" in record.get("reason", "")
         for record in bot.journal.records()
     )
+
+
+def test_mt5_lifecycle_reconciles_netting_reversal_volume():
+    mt5 = FakeMT5()
+    mt5.history_deals_get = lambda start, end: [
+        NS(
+            ticket=81, order=801, position_id=50, symbol="EURUSDm", magic=MAGIC,
+            entry=0, type=0, time=100, time_msc=100000, volume=0.1,
+            profit=0, commission=-0.1, swap=0, fee=0,
+        ),
+        NS(
+            ticket=82, order=802, position_id=50, symbol="EURUSDm", magic=MAGIC,
+            entry=2, type=1, time=101, time_msc=101000, volume=0.15,
+            profit=2, commission=-0.2, swap=0, fee=-0.05,
+        ),
+    ]
+    mt5.positions_get = lambda **kwargs: [
+        NS(
+            ticket=500, identifier=50, magic=MAGIC, symbol="EURUSDm",
+            volume=0.05, type=mt5.ORDER_TYPE_SELL,
+        )
+    ]
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+
+    lifecycle = broker.position_lifecycles(datetime(2026, 12, 16, tzinfo=UTC))[0]
+
+    assert lifecycle.entry_deals == (81, 82)
+    assert lifecycle.exit_deals == (82,)
+    assert lifecycle.opened_volume == D("0.15")
+    assert lifecycle.closed_volume == D("0.1")
+    assert lifecycle.open_volume == D("0.05")
+    assert lifecycle.net_realized == D("1.65")
+    assert lifecycle.issues == ()
+
+
+def test_mt5_bot_deals_preserve_all_fee_components():
+    mt5 = FakeMT5()
+    mt5.history_deals_get = lambda start, end: [
+        NS(
+            ticket=91, order=901, position_id=60, symbol="EURUSDm", magic=MAGIC,
+            entry=0, type=0, time=100, volume=0.1, profit=0,
+            commission=-0.2, swap=0, fee=-0.01,
+        ),
+        NS(
+            ticket=92, order=902, position_id=60, symbol="EURUSDm", magic=0,
+            entry=1, type=1, time=101, volume=0.1, profit=5,
+            commission=-0.3, swap=-0.1, fee=-0.02,
+        ),
+    ]
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+
+    deals = broker.bot_deals(datetime(2026, 12, 16, tzinfo=UTC))
+
+    assert [deal.ticket for deal in deals] == [91, 92]
+    assert deals[1].order_ticket == 902
+    assert deals[1].commission == D("-0.3")
+    assert deals[1].swap == D("-0.1")
+    assert deals[1].fee == D("-0.02")
+    assert deals[1].net == D("4.58")
+
+
+def test_reconciler_journals_every_broker_deal_and_cost_component(tmp_path):
+    broker = FakeBroker()
+    broker.bot_positions = lambda: []
+    broker.bot_deals = lambda now: [
+        NS(
+            ticket=101, order_ticket=1001, position_id=11, symbol="EURUSD",
+            entry=0, deal_type=0, volume=D("0.1"), profit=D("0"),
+            commission=D("-0.2"), swap=D("0"), fee=D("-0.01"), net=D("-0.21"),
+        ),
+        NS(
+            ticket=102, order_ticket=1002, position_id=11, symbol="EURUSD",
+            entry=1, deal_type=1, volume=D("0.1"), profit=D("5"),
+            commission=D("-0.3"), swap=D("-0.1"), fee=D("-0.02"), net=D("4.58"),
+        ),
+    ]
+    broker.position_lifecycles = lambda now: [
+        NS(
+            position_id=11, entry_deals=(101,), exit_deals=(102,),
+            opened_volume=D("0.1"), closed_volume=D("0.1"),
+            net_realized=D("4.37"), open_volume=D("0"), issues=(),
+        )
+    ]
+    bot = trader(tmp_path, broker)
+
+    bot._record_results()
+    bot._reconcile_lifecycle()
+
+    records = bot.journal.records()
+    deal_records = [r for r in records if r["event"] == "BROKER_DEAL"]
+    assert [r["deal"] for r in deal_records] == [101, 102]
+    assert deal_records[0]["commission"] == "-0.2"
+    assert deal_records[1]["fee"] == "-0.02"
+    assert deal_records[1]["net"] == "4.58"
+    assert any(r["event"] == "CLOSED" and r["deal"] == 102 for r in records)
+    assert any(r["event"] == "LIFECYCLE_RECONCILED" for r in records)
+    assert not bot.stop_file.exists()

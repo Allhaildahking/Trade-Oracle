@@ -106,6 +106,7 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
         )
 
     lifecycles = broker.position_lifecycles(now)
+    broker_deal_records = broker.bot_deals(now)
     lifecycle_by_id = {item.position_id: item for item in lifecycles}
     live_by_id = {
         int(position.identifier): position
@@ -191,11 +192,10 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
                 f"(opened={lifecycle.opened_volume}, closed={lifecycle.closed_volume}, "
                 f"live={lifecycle.open_volume})"
             )
-        if any(getattr(deal, "entry", None) == ENTRY_INOUT for deal in grouped):
-            errors.append(
-                f"position {lifecycle.position_id}: reversal (INOUT) deal found; "
-                "current lifecycle volume model cannot safely reconcile reversals"
-            )
+        errors.extend(
+            f"position {lifecycle.position_id}: {issue}"
+            for issue in lifecycle.issues
+        )
 
         for deal in sorted(grouped, key=lambda item: (getattr(item, "time_msc", 0), item.ticket)):
             print(
@@ -212,8 +212,54 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
     journalled_exits = {
         int(record["deal"]): record
         for record in records
-        if record.get("event") == "CLOSED" and record.get("deal") is not None
+        if record.get("deal") is not None
+        and (
+            record.get("event") == "CLOSED"
+            or (
+                record.get("event") == "BROKER_DEAL"
+                and record.get("entry") in CLOSING_ENTRIES
+            )
+        )
     }
+    journalled_broker_deals = {
+        int(record["deal"]): record
+        for record in records
+        if record.get("event") == "BROKER_DEAL" and record.get("deal") is not None
+    }
+    history_by_ticket = {deal.ticket: deal for deal in broker_deal_records}
+    missing_deal_records = sorted(set(history_by_ticket) - set(journalled_broker_deals))
+    extra_deal_records = sorted(set(journalled_broker_deals) - set(history_by_ticket))
+    if missing_deal_records:
+        warnings.append(f"broker deal(s) not yet journalled: {missing_deal_records}")
+    if extra_deal_records:
+        errors.append(f"journal broker deal(s) absent from MT5 history: {extra_deal_records}")
+    deal_fields = (
+        ("position_id", "position", False),
+        ("order_ticket", "order", False),
+        ("symbol", "symbol", False),
+        ("entry", "entry", False),
+        ("deal_type", "type", False),
+        ("volume", "volume", True),
+        ("profit", "profit", True),
+        ("commission", "commission", True),
+        ("swap", "swap", True),
+        ("fee", "fee", True),
+        ("net", "net", True),
+    )
+    for ticket in sorted(set(history_by_ticket) & set(journalled_broker_deals)):
+        broker_deal = history_by_ticket[ticket]
+        journal_record = journalled_broker_deals[ticket]
+        for attribute, field_name, is_decimal in deal_fields:
+            expected = getattr(broker_deal, attribute)
+            actual = journal_record.get(field_name)
+            matches = (
+                abs(Decimal(str(actual)) - Decimal(str(expected))) <= EPSILON
+                if is_decimal else actual == expected
+            )
+            if not matches:
+                errors.append(
+                    f"deal {ticket} {field_name} mismatch: journal={actual}, broker={expected}"
+                )
     broker_exits = {
         int(deal.ticket): deal
         for deal in bot_deals

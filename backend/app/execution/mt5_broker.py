@@ -39,6 +39,23 @@ class ClosedDeal:
 
 
 @dataclass(frozen=True, slots=True)
+class BrokerDeal:
+    ticket: int
+    time_msc: int
+    order_ticket: int
+    position_id: int
+    symbol: str
+    entry: int
+    deal_type: int
+    volume: Decimal
+    profit: Decimal
+    commission: Decimal
+    swap: Decimal
+    fee: Decimal
+    net: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class PositionLifecycle:
     position_id: int
     symbol: str
@@ -49,6 +66,7 @@ class PositionLifecycle:
     net_realized: Decimal
     open_ticket: int | None
     open_volume: Decimal
+    issues: tuple[str, ...] = ()
 
 
 class MT5DemoBroker:
@@ -139,66 +157,142 @@ class MT5DemoBroker:
             total += _net(deal)
         return max(Decimal("0"), -total)
 
-    def closed_deals(self, now: datetime) -> list[ClosedDeal]:
-        """Closing deals for bot positions across the full available broker history."""
-        # Pull the full available account history; position lifecycles can outlive 14 days.
-        deals = self._deals(datetime(2000, 1, 1, tzinfo=UTC), now)
-        ours = {
-            d.position_id for d in deals if d.magic == MAGIC and d.entry == _DEAL_ENTRY_IN
-        }
-        return [
-            ClosedDeal(d.ticket, d.position_id, d.symbol, _net(d))
-            for d in deals
-            if d.position_id in ours and d.entry in _CLOSING_ENTRIES
-        ]
-
-    def position_lifecycles(self, now: datetime) -> list[PositionLifecycle]:
-        """Rebuild bot position lifecycles from broker history and live positions."""
+    def bot_deals(self, now: datetime) -> list[BrokerDeal]:
+        """Return every deal belonging to Trade Oracle position identifiers."""
         deals = self._deals(datetime(2000, 1, 1, tzinfo=UTC), now)
         own_ids = {
             int(deal.position_id)
             for deal in deals
             if getattr(deal, "magic", None) == MAGIC
             and getattr(deal, "entry", None) == _DEAL_ENTRY_IN
+            and int(getattr(deal, "position_id", 0) or 0) > 0
         }
+        result = []
+        for deal in deals:
+            position_id = int(getattr(deal, "position_id", 0) or 0)
+            if position_id not in own_ids:
+                continue
+            profit = Decimal(str(getattr(deal, "profit", 0) or 0))
+            commission = Decimal(str(getattr(deal, "commission", 0) or 0))
+            swap = Decimal(str(getattr(deal, "swap", 0) or 0))
+            fee = Decimal(str(getattr(deal, "fee", 0) or 0))
+            result.append(
+                BrokerDeal(
+                    ticket=int(deal.ticket),
+                    time_msc=int(
+                        getattr(deal, "time_msc", 0)
+                        or int(getattr(deal, "time", 0) or 0) * 1000
+                    ),
+                    order_ticket=int(getattr(deal, "order", 0) or 0),
+                    position_id=position_id,
+                    symbol=str(deal.symbol),
+                    entry=int(deal.entry),
+                    deal_type=int(getattr(deal, "type", -1)),
+                    volume=Decimal(str(deal.volume)),
+                    profit=profit,
+                    commission=commission,
+                    swap=swap,
+                    fee=fee,
+                    net=profit + commission + swap + fee,
+                )
+            )
+        return sorted(result, key=lambda item: item.ticket)
+
+    def closed_deals(self, now: datetime) -> list[ClosedDeal]:
+        """Closing deals for bot positions across the full available broker history."""
+        return [
+            ClosedDeal(deal.ticket, deal.position_id, deal.symbol, deal.net)
+            for deal in self.bot_deals(now)
+            if deal.entry in _CLOSING_ENTRIES
+        ]
+
+    def position_lifecycles(self, now: datetime) -> list[PositionLifecycle]:
+        """Rebuild position volume from ordered entry, exit, and reversal deals."""
+        deals = self.bot_deals(now)
         positions = self.bot_positions()
         open_by_id = {
             int(position.identifier): position
             for position in positions
             if getattr(position, "identifier", None)
         }
-        grouped: dict[int, list[Any]] = {position_id: [] for position_id in own_ids}
+        grouped: dict[int, list[BrokerDeal]] = {}
         for deal in deals:
-            position_id = int(getattr(deal, "position_id", 0) or 0)
-            if position_id in grouped:
-                grouped[position_id].append(deal)
+            grouped.setdefault(deal.position_id, []).append(deal)
+
         lifecycles = []
         for position_id, items in grouped.items():
-            entries = [d for d in items if getattr(d, "entry", None) == _DEAL_ENTRY_IN]
-            exits = [d for d in items if getattr(d, "entry", None) in _CLOSING_ENTRIES]
-            opened = sum((Decimal(str(d.volume)) for d in entries), Decimal("0"))
-            closed = sum((Decimal(str(d.volume)) for d in exits), Decimal("0"))
+            signed_volume = Decimal("0")
+            opened = Decimal("0")
+            closed = Decimal("0")
+            entries: list[int] = []
+            exits: list[int] = []
+            issues: list[str] = []
+            for deal in sorted(items, key=lambda item: (item.time_msc, item.ticket)):
+                volume = deal.volume
+                if volume <= 0 or deal.deal_type not in (0, 1):
+                    issues.append(f"deal {deal.ticket} has invalid volume or direction")
+                    continue
+                delta = volume if deal.deal_type == 0 else -volume
+                if deal.entry == _DEAL_ENTRY_IN:
+                    opened += volume
+                    signed_volume += delta
+                    entries.append(deal.ticket)
+                elif deal.entry == 2:
+                    if signed_volume == 0 or signed_volume * delta >= 0:
+                        issues.append(
+                            f"reversal deal {deal.ticket} does not oppose an existing position"
+                        )
+                    if volume <= abs(signed_volume):
+                        issues.append(
+                            f"reversal deal {deal.ticket} does not exceed the existing position"
+                        )
+                    close_volume = min(abs(signed_volume), volume)
+                    closed += close_volume
+                    opened += max(Decimal("0"), volume - close_volume)
+                    signed_volume += delta
+                    exits.append(deal.ticket)
+                    if volume > close_volume:
+                        entries.append(deal.ticket)
+                elif deal.entry in (1, 3):
+                    if signed_volume == 0 or signed_volume * delta >= 0:
+                        issues.append(
+                            f"closing deal {deal.ticket} does not oppose an open position"
+                        )
+                    if volume > abs(signed_volume):
+                        issues.append(
+                            f"closing deal {deal.ticket} exceeds remaining position volume"
+                        )
+                    closed += volume
+                    signed_volume += delta
+                    exits.append(deal.ticket)
+                else:
+                    issues.append(f"deal {deal.ticket} has unsupported entry type {deal.entry}")
+
             position = open_by_id.get(position_id)
             open_volume = (
                 Decimal(str(position.volume)) if position is not None else Decimal("0")
             )
             symbol = position.symbol if position is not None else items[0].symbol
+            if abs(abs(signed_volume) - open_volume) > Decimal("0.00000001"):
+                issues.append(
+                    f"deal-derived open volume {abs(signed_volume)} differs from "
+                    f"live broker volume {open_volume}"
+                )
             lifecycles.append(
                 PositionLifecycle(
                     position_id=position_id,
                     symbol=symbol,
-                    entry_deals=tuple(sorted(int(d.ticket) for d in entries)),
-                    exit_deals=tuple(sorted(int(d.ticket) for d in exits)),
+                    entry_deals=tuple(entries),
+                    exit_deals=tuple(exits),
                     opened_volume=opened,
                     closed_volume=closed,
-                    net_realized=sum((_net(d) for d in items), Decimal("0")),
+                    net_realized=sum((deal.net for deal in items), Decimal("0")),
                     open_ticket=int(position.ticket) if position is not None else None,
                     open_volume=open_volume,
+                    issues=tuple(issues),
                 )
             )
         return sorted(lifecycles, key=lambda item: item.position_id)
-
-    # Orders -----------------------------------------------------------------
 
     def _filling(self, symbol: str) -> int:
         flags = getattr(self.mt5.symbol_info(symbol), "filling_mode", 0)
