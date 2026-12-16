@@ -326,7 +326,12 @@ class AutoTrader:
         return f"{result.status.lower()}, {summary}"
 
     def _protect_positions(self) -> None:
-        for position in self.broker.unprotected_positions():
+        try:
+            positions = self.broker.unprotected_positions()
+        except Exception as exc:
+            self.halt(f"cannot verify broker-side SL/TP for open positions: {exc}")
+            return
+        for position in positions:
             closed = self.broker.close_position(position)
             self.halt(
                 f"position {position.ticket} had no stop loss or target; "
@@ -407,7 +412,12 @@ class AutoTrader:
 
     def _record_results(self) -> None:
         known = {r.get("deal") for r in self.journal.records() if r["event"] == "CLOSED"}
-        for deal in self.broker.closed_deals(self.clock()):
+        try:
+            deals = self.broker.closed_deals(self.clock())
+        except Exception as exc:
+            self.halt(f"MT5 closing-deal history unavailable; lifecycle cannot be reconciled: {exc}")
+            return
+        for deal in deals:
             if deal.ticket not in known:
                 self.journal.append(
                     "CLOSED",
