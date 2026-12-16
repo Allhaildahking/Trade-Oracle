@@ -171,13 +171,19 @@ class AutoTrader:
             return [f"stopped: delete {self.stop_file} to resume"]
         if weekend_flatten_time(self.clock()):
             for position in self.broker.bot_positions():
-                closed = self.broker.close_position(position)
+                try:
+                    closed = self.broker.close_position(position)
+                except Exception as exc:
+                    closed = False
+                    failure = f"close request failed: {exc}; "
+                else:
+                    failure = ""
                 if closed:
                     self._tell(f"Closed {position.symbol} before the weekend")
                 else:
                     self.halt(
-                        f"FAILED TO CLOSE {position.symbol} position {position.ticket} "
-                        "before the weekend; check MT5 immediately"
+                        f"FAILED TO CLOSE {position.symbol} position {position.ticket}: "
+                        f"{failure}before the weekend; check MT5 immediately"
                     )
         if not market_is_open_for_entries(self.clock()):
             return ["weekend window: no new trades"]
@@ -350,9 +356,16 @@ class AutoTrader:
                     "it is not positively identified as a Trade Oracle position"
                 )
                 continue
-            closed = self.broker.close_position(position)
+            try:
+                closed = self.broker.close_position(position)
+            except Exception as exc:
+                closed = False
+                failure = f"close request failed: {exc}; "
+            else:
+                failure = ""
             self.halt(
                 f"Trade Oracle position {position.ticket} had no stop loss or target; "
+                + failure
                 + ("it was closed" if closed else "CLOSE IT BY HAND NOW")
             )
 
