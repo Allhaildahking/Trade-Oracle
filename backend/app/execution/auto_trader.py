@@ -167,8 +167,6 @@ class AutoTrader:
                 "unresolved order intent(s) require broker-history reconciliation: "
                 + ", ".join(unresolved)
             )
-        if self._stopped():
-            return [f"stopped: delete {self.stop_file} to resume"]
         if weekend_flatten_time(self.clock()):
             for position in self.broker.bot_positions():
                 try:
@@ -185,6 +183,8 @@ class AutoTrader:
                         f"FAILED TO CLOSE {position.symbol} position {position.ticket}: "
                         f"{failure}before the weekend; check MT5 immediately"
                     )
+        if self._stopped():
+            return [f"stopped: delete {self.stop_file} to resume"]
         if not market_is_open_for_entries(self.clock()):
             return ["weekend window: no new trades"]
         clock_problem = self._clock_problem()
