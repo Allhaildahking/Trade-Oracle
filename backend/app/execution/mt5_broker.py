@@ -21,7 +21,7 @@ _CLOSING_ENTRIES = {1, 2, 3}  # out, reverse, closed by opposite
 
 @dataclass(frozen=True, slots=True)
 class OrderResult:
-    status: str  # FILLED, REJECTED or UNKNOWN
+    status: str  # FILLED, PARTIAL, REJECTED or UNKNOWN
     detail: str
     ticket: int | None = None
     filled_volume: Decimal | None = None
