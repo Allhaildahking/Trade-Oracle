@@ -261,7 +261,7 @@ class MT5DemoBroker:
                 "type_filling": self._filling(position.symbol),
             }
         )
-        return result is not None and result.retcode in _DONE
+        return result is not None and result.retcode == _DONE
 
 
 def _net(deal: Any) -> Decimal:
