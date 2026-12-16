@@ -96,6 +96,29 @@ def analyze_pair(
     )
     technical_score = _technical_score(setup, confirmation)
 
+    # A rejected confirmation is a valid analysis outcome, not an exceptional
+    # condition. Keep the candidate visible as WATCH and never construct a
+    # trade or enter the risk pipeline until 5M confirmation is complete.
+    if confirmation.status != "CONFIRMED":
+        context = DecisionContext.from_pair_bias(
+            pair_bias,
+            technical_score=technical_score,
+            setup=setup,
+            confirmation=confirmation,
+        )
+        decision = decide(context)
+        return OracleAnalysis(
+            instrument=instrument,
+            decision=decision,
+            technical_score=technical_score,
+            weighted_score=context.weighted_score,
+            setup=setup,
+            confirmation=confirmation,
+            trade=None,
+            risk=None,
+            reasons=tuple([*setup.reasons, *confirmation.reasons]),
+        )
+
     trade = construct_trade(setup=setup, confirmation=confirmation)
 
     fundamental_aligned = (
