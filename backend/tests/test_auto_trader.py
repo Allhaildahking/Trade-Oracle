@@ -709,3 +709,36 @@ def test_auto_trader_sends_sell_with_ask_side_protection(tmp_path):
     assert (order["stop_loss"] - order["price"]) == (
         order["price"] - order["take_profit"]
     ) / D("2.5")
+
+
+def test_sell_fill_requires_matching_ask_side_broker_protection():
+    mt5 = FakeMT5()
+    original = mt5.positions_get
+
+    def positions_get(**kwargs):
+        positions = original(**kwargs)
+        positions[0].type = mt5.ORDER_TYPE_SELL
+        positions[0].sl = 1.12
+        positions[0].tp = 1.08
+        positions[0].price_open = 1.1
+        return positions
+
+    mt5.positions_get = positions_get
+    broker = MT5DemoBroker(mt5, symbols={"EURUSD": "EURUSDm"})
+    broker.connect()
+
+    result = broker.place_market_order(
+        instrument="EURUSD",
+        direction="SELL",
+        volume=D("0.1"),
+        price=D("1.1"),
+        stop_loss=D("1.12"),
+        take_profit=D("1.08"),
+    )
+
+    assert result.status == "FILLED"
+    assert result.protection_verified
+    assert result.position_ticket == 500
+    assert mt5.sent[0]["type"] == mt5.ORDER_TYPE_SELL
+    assert mt5.sent[0]["sl"] == 1.12
+    assert mt5.sent[0]["tp"] == 1.08
