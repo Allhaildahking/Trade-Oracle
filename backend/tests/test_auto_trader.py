@@ -181,7 +181,10 @@ class FakeMT5:
         return NS(trade_allowed=True)
 
     def symbol_info(self, symbol):
-        return NS(filling_mode=2, trade_tick_size=0.01, point=0.01, trade_stops_level=0)
+        return NS(
+            filling_mode=2, trade_tick_size=0.01, point=0.01, trade_stops_level=0,
+            volume_min=0.01, volume_max=100.0, volume_step=0.01,
+        )
 
     def order_check(self, request):
         return NS(retcode=0, comment="")
@@ -229,6 +232,21 @@ def test_broker_only_sends_on_demo(trade_mode, retcode, status, sends):
         sent = mt5.sent[0]
         assert (sent["symbol"], sent["magic"], sent["type_filling"]) == ("EURUSDm", MAGIC, 1)
         assert sent["sl"] and sent["tp"]
+
+
+@pytest.mark.parametrize("volume", [D("0"), D("0.105"), D("100.01")])
+def test_broker_rejects_volume_outside_broker_constraints_before_sending(volume):
+    mt5 = FakeMT5()
+    broker = MT5DemoBroker(mt5, symbols={"EURUSD": "EURUSDm"})
+    broker.connect()
+
+    result = broker.place_market_order(
+        instrument="EURUSD", direction="BUY", volume=volume, price=D("1.1"),
+        stop_loss=D("1.09"), take_profit=D("1.13"),
+    )
+
+    assert result.status == "REJECTED"
+    assert mt5.sent == []
 
 
 def test_flattens_bot_positions_before_weekend(tmp_path):
