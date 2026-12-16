@@ -74,13 +74,30 @@ def stale_signal_reason(analysis: OracleAnalysis, now: datetime) -> str | None:
     return None
 
 
-def reprice(analysis: OracleAnalysis, price: Decimal, tick: Decimal) -> OracleAnalysis | str:
-    """Rebuild the trade at the current price, keeping the stop and 1:2.5 target."""
+def reprice(
+    analysis: OracleAnalysis,
+    price: Decimal,
+    tick: Decimal,
+    *,
+    spread: Decimal = Decimal("0"),
+) -> OracleAnalysis | str:
+    """Rebuild protection at the executable quote, retaining at least 1:2.5 R:R.
+
+    Strategy levels are Bid-chart prices. BUY exits execute on Bid, so their
+    stop remains unchanged. SELL exits execute on Ask, so the chart stop is
+    shifted by the live spread before sizing and broker submission.
+    """
     trade = analysis.trade
+    if spread < 0:
+        return "live spread is invalid"
     if abs(price - trade.entry) > trade.risk_distance * MAX_ENTRY_DRIFT:
         return "price has moved too far from the planned entry"
     buy = trade.direction == "BUY"
-    stop = _to_tick(trade.stop_loss, tick, ROUND_FLOOR if buy else ROUND_CEILING)
+    chart_stop = trade.stop_loss
+    executable_stop = chart_stop if buy else chart_stop + spread
+    stop = _to_tick(
+        executable_stop, tick, ROUND_FLOOR if buy else ROUND_CEILING
+    )
     risk = price - stop if buy else stop - price
     if risk <= 0:
         return "price is already beyond the stop loss"
@@ -259,8 +276,13 @@ class AutoTrader:
         instrument = analysis.instrument
         spec = self.broker.get_symbol_spec(instrument)
         quote = self.broker.get_quote(instrument)
+        if quote.bid is None or quote.ask is None or quote.bid <= 0 or quote.ask < quote.bid:
+            return "skipped, live bid/ask quote is invalid"
         price = quote.ask if analysis.trade.direction == "BUY" else quote.bid
-        repriced = reprice(analysis, price, spec.trade_tick_size)
+        spread = quote.ask - quote.bid
+        repriced = reprice(
+            analysis, price, spec.trade_tick_size, spread=spread
+        )
         if isinstance(repriced, str):
             return f"skipped, {repriced}"
 
