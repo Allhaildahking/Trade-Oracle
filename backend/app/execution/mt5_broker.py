@@ -269,7 +269,7 @@ class MT5DemoBroker:
                 Decimal(str(position.volume)) if position is not None else Decimal("0")
             )
             symbol = position.symbol if position is not None else items[0].symbol
-            if abs(signed_volume) != open_volume:
+            if abs(abs(signed_volume) - open_volume) > Decimal("0.00000001"):
                 issues.append(
                     f"deal-derived open volume {abs(signed_volume)} differs from "
                     f"live broker volume {open_volume}"
