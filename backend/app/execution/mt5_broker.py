@@ -152,6 +152,52 @@ class MT5DemoBroker:
             if d.position_id in ours and d.entry in _CLOSING_ENTRIES
         ]
 
+    def position_lifecycles(self, now: datetime) -> list[PositionLifecycle]:
+        """Rebuild bot position lifecycles from broker history and live positions."""
+        deals = self._deals(datetime(2000, 1, 1, tzinfo=UTC), now)
+        own_ids = {
+            int(deal.position_id)
+            for deal in deals
+            if getattr(deal, "magic", None) == MAGIC
+            and getattr(deal, "entry", None) == _DEAL_ENTRY_IN
+        }
+        positions = self.bot_positions()
+        open_by_id = {
+            int(position.identifier): position
+            for position in positions
+            if getattr(position, "identifier", None)
+        }
+        grouped: dict[int, list[Any]] = {position_id: [] for position_id in own_ids}
+        for deal in deals:
+            position_id = int(getattr(deal, "position_id", 0) or 0)
+            if position_id in grouped:
+                grouped[position_id].append(deal)
+        lifecycles = []
+        for position_id, items in grouped.items():
+            entries = [d for d in items if getattr(d, "entry", None) == _DEAL_ENTRY_IN]
+            exits = [d for d in items if getattr(d, "entry", None) in _CLOSING_ENTRIES]
+            opened = sum((Decimal(str(d.volume)) for d in entries), Decimal("0"))
+            closed = sum((Decimal(str(d.volume)) for d in exits), Decimal("0"))
+            position = open_by_id.get(position_id)
+            open_volume = (
+                Decimal(str(position.volume)) if position is not None else Decimal("0")
+            )
+            symbol = position.symbol if position is not None else items[0].symbol
+            lifecycles.append(
+                PositionLifecycle(
+                    position_id=position_id,
+                    symbol=symbol,
+                    entry_deals=tuple(sorted(int(d.ticket) for d in entries)),
+                    exit_deals=tuple(sorted(int(d.ticket) for d in exits)),
+                    opened_volume=opened,
+                    closed_volume=closed,
+                    net_realized=sum((_net(d) for d in items), Decimal("0")),
+                    open_ticket=int(position.ticket) if position is not None else None,
+                    open_volume=open_volume,
+                )
+            )
+        return sorted(lifecycles, key=lambda item: item.position_id)
+
     # Orders -----------------------------------------------------------------
 
     def _filling(self, symbol: str) -> int:
