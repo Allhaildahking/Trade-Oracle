@@ -159,6 +159,7 @@ class AutoTrader:
             raise RuntimeError("Refusing to run: the connected account is not a demo account")
         self._protect_positions()
         self._record_results()
+        self._reconcile_lifecycle()
         unresolved = self._unresolved_intents()
         if unresolved:
             self.halt(
@@ -296,7 +297,20 @@ class AutoTrader:
         except Exception as exc:
             self.halt(f"order outcome unknown for {summary}: {exc}")
             return "halted, check MT5"
-        self.journal.append(result.status, key=key, detail=result.detail, ticket=result.ticket)
+        self.journal.append(
+            result.status,
+            key=key,
+            detail=result.detail,
+            ticket=result.ticket,
+            position_ticket=getattr(result, "position_ticket", None),
+            protection_verified=getattr(result, "protection_verified", False),
+        )
+        if result.status == "FILLED" and not getattr(result, "protection_verified", False):
+            self.halt(
+                f"broker fill for {summary} lacks independently verified broker-side SL/TP; "
+                "inspect MT5 immediately"
+            )
+            return "halted, broker-side protection not verified"
         if result.status in ("UNKNOWN", "PARTIAL"):
             self.halt(
                 f"order requires broker reconciliation for {summary}: "
@@ -318,6 +332,78 @@ class AutoTrader:
                 f"position {position.ticket} had no stop loss or target; "
                 + ("it was closed" if closed else "CLOSE IT BY HAND NOW")
             )
+
+    def _reconcile_lifecycle(self) -> None:
+        """Fail closed when MT5 history, live positions, and the journal disagree."""
+        rebuild = getattr(self.broker, "position_lifecycles", None)
+        positions_getter = getattr(self.broker, "bot_positions", None)
+        if rebuild is None or positions_getter is None:
+            return  # lightweight test doubles and non-MT5 adapters may not expose history
+        try:
+            lifecycles = rebuild(self.clock())
+            positions = positions_getter()
+            records = self.journal.records()
+        except Exception as exc:
+            self.halt(f"MT5 lifecycle reconciliation unavailable: {exc}")
+            return
+
+        problems: list[str] = []
+        lifecycle_ids = {item.position_id for item in lifecycles}
+        live_ids = {
+            int(position.identifier)
+            for position in positions
+            if getattr(position, "identifier", None) is not None
+        }
+        if live_ids - lifecycle_ids:
+            problems.append(
+                "live bot position(s) missing entry history: "
+                + ", ".join(map(str, sorted(live_ids - lifecycle_ids)))
+            )
+
+        journalled_exits = {
+            int(record["deal"])
+            for record in records
+            if record.get("event") == "CLOSED" and record.get("deal") is not None
+        }
+        history_exits: set[int] = set()
+        total_realized = Decimal("0")
+        for item in lifecycles:
+            history_exits.update(item.exit_deals)
+            total_realized += item.net_realized
+            if item.closed_volume > item.opened_volume:
+                problems.append(f"position {item.position_id} closed more volume than was opened")
+            remaining = item.opened_volume - item.closed_volume
+            if remaining < 0:
+                remaining = Decimal("0")
+            tolerance = Decimal("0.00000001")
+            if abs(remaining - item.open_volume) > tolerance:
+                problems.append(
+                    f"position {item.position_id} volume mismatch: "
+                    f"opened={item.opened_volume}, closed={item.closed_volume}, "
+                    f"broker_open={item.open_volume}"
+                )
+        missing_journal = history_exits - journalled_exits
+        if missing_journal:
+            problems.append(
+                "closing deal(s) missing from journal: "
+                + ", ".join(map(str, sorted(missing_journal)))
+            )
+        journal_not_in_history = journalled_exits - history_exits
+        if journal_not_in_history:
+            problems.append(
+                "journal closing deal(s) absent from MT5 history: "
+                + ", ".join(map(str, sorted(journal_not_in_history)))
+            )
+        if problems:
+            self.halt("position lifecycle mismatch: " + "; ".join(problems))
+            return
+        self.journal.append(
+            "LIFECYCLE_RECONCILED",
+            open_positions=len(positions),
+            tracked_positions=len(lifecycles),
+            closing_deals=len(history_exits),
+            net_realized=str(total_realized),
+        )
 
     def _record_results(self) -> None:
         known = {r.get("deal") for r in self.journal.records() if r["event"] == "CLOSED"}
