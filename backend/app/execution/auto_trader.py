@@ -299,7 +299,8 @@ class AutoTrader:
             return f"halted, reconcile MT5 ({result.status.lower()})"
         self._tell(
             f"{result.status}: {summary} "
-            f"(filled={result.filled_volume}, price={result.fill_price}; {result.detail})"
+            f"(filled={getattr(result, 'filled_volume', None)}, "
+            f"price={getattr(result, 'fill_price', None)}; {result.detail})"
         )
         self._protect_positions()
         return f"{result.status.lower()}, {summary}"
