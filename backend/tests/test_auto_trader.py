@@ -442,7 +442,7 @@ def test_unavailable_position_protection_query_persistently_halts(tmp_path):
 
     broker.unprotected_positions = fail_positions
     bot = trader(tmp_path, broker)
-    output = bot.run_cycle()
+    bot.run_cycle()
     assert broker.orders == []
     assert (tmp_path / "STOP").exists()
     assert any(
