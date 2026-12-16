@@ -476,3 +476,64 @@ def test_unavailable_deal_history_persistently_halts(tmp_path):
         "closing-deal history unavailable" in record.get("reason", "")
         for record in bot.journal.records()
     )
+
+
+def test_mt5_lifecycle_reconciles_netting_reversal_volume():
+    mt5 = FakeMT5()
+    mt5.history_deals_get = lambda start, end: [
+        NS(
+            ticket=81, order=801, position_id=50, symbol="EURUSDm", magic=MAGIC,
+            entry=0, type=0, time=100, time_msc=100000, volume=0.1,
+            profit=0, commission=-0.1, swap=0, fee=0,
+        ),
+        NS(
+            ticket=82, order=802, position_id=50, symbol="EURUSDm", magic=MAGIC,
+            entry=2, type=1, time=101, time_msc=101000, volume=0.15,
+            profit=2, commission=-0.2, swap=0, fee=-0.05,
+        ),
+    ]
+    mt5.positions_get = lambda **kwargs: [
+        NS(
+            ticket=500, identifier=50, magic=MAGIC, symbol="EURUSDm",
+            volume=0.05, type=mt5.ORDER_TYPE_SELL,
+        )
+    ]
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+
+    lifecycle = broker.position_lifecycles(datetime(2026, 12, 16, tzinfo=UTC))[0]
+
+    assert lifecycle.entry_deals == (81, 82)
+    assert lifecycle.exit_deals == (82,)
+    assert lifecycle.opened_volume == D("0.15")
+    assert lifecycle.closed_volume == D("0.1")
+    assert lifecycle.open_volume == D("0.05")
+    assert lifecycle.net_realized == D("1.65")
+    assert lifecycle.issues == ()
+
+
+def test_mt5_bot_deals_preserve_all_fee_components():
+    mt5 = FakeMT5()
+    mt5.history_deals_get = lambda start, end: [
+        NS(
+            ticket=91, order=901, position_id=60, symbol="EURUSDm", magic=MAGIC,
+            entry=0, type=0, time=100, volume=0.1, profit=0,
+            commission=-0.2, swap=0, fee=-0.01,
+        ),
+        NS(
+            ticket=92, order=902, position_id=60, symbol="EURUSDm", magic=0,
+            entry=1, type=1, time=101, volume=0.1, profit=5,
+            commission=-0.3, swap=-0.1, fee=-0.02,
+        ),
+    ]
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+
+    deals = broker.bot_deals(datetime(2026, 12, 16, tzinfo=UTC))
+
+    assert [deal.ticket for deal in deals] == [91, 92]
+    assert deals[1].order_ticket == 902
+    assert deals[1].commission == D("-0.3")
+    assert deals[1].swap == D("-0.1")
+    assert deals[1].fee == D("-0.02")
+    assert deals[1].net == D("4.58")
