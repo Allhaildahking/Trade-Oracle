@@ -38,6 +38,19 @@ class ClosedDeal:
     profit: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class PositionLifecycle:
+    position_id: int
+    symbol: str
+    entry_deals: tuple[int, ...]
+    exit_deals: tuple[int, ...]
+    opened_volume: Decimal
+    closed_volume: Decimal
+    net_realized: Decimal
+    open_ticket: int | None
+    open_volume: Decimal
+
+
 class MT5DemoBroker:
     """Market data (with internal instrument names) plus demo order placement."""
 
