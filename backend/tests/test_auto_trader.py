@@ -191,11 +191,19 @@ class FakeMT5:
 
     def order_send(self, request):
         self.sent.append(request)
-        return NS(retcode=self.retcode, comment="c", order=5, volume=0.05, price=1.101)
+        return NS(retcode=self.retcode, comment="c", order=5, deal=55, volume=0.05, price=1.101)
+
+    def history_deals_get(self, **kwargs):
+        if kwargs.get("ticket") != 55:
+            return []
+        return [NS(
+            ticket=55, position_id=50, magic=MAGIC, symbol="EURUSDm",
+            entry=0, type=0, volume=0.05,
+        )]
 
     def positions_get(self, **kwargs):
         return [NS(
-            ticket=5, identifier=5, magic=MAGIC, symbol=kwargs.get("symbol", "EURUSDm"),
+            ticket=500, identifier=50, magic=MAGIC, symbol=kwargs.get("symbol", "EURUSDm"),
             sl=1.09, tp=1.13, type=self.ORDER_TYPE_BUY, price_open=1.101, volume=0.05,
         )]
 
@@ -337,7 +345,7 @@ def test_full_fill_requires_matching_broker_side_protection(sl, tp, verified):
     )
     if verified:
         assert result.status == "FILLED" and result.protection_verified
-        assert result.position_ticket == 5
+        assert result.position_ticket == 500
     else:
         assert result.status == "UNKNOWN" and not result.protection_verified
 

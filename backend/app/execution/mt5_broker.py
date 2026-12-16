@@ -245,7 +245,7 @@ class MT5DemoBroker:
         position, protection_error = self._verify_position_protection(
             instrument=instrument,
             direction=direction,
-            order_ticket=getattr(result, "order", None),
+            deal_ticket=getattr(result, "deal", None),
             stop_loss=stop_loss,
             take_profit=take_profit,
         )
@@ -322,25 +322,50 @@ class MT5DemoBroker:
         *,
         instrument: str,
         direction: str,
-        order_ticket: int | None,
+        deal_ticket: int | None,
         stop_loss: Decimal,
         take_profit: Decimal,
     ) -> tuple[Any | None, str]:
-        """Prove the filled position carries the requested broker-side SL and TP."""
+        """Resolve the filled deal to its MT5 position identifier, then verify SL/TP."""
+        if not deal_ticket:
+            return None, "broker did not return an execution deal ticket"
         symbol = self.symbol(instrument)
+        history_getter = getattr(self.mt5, "history_deals_get", None)
+        if history_getter is None:
+            return None, "broker deal-history lookup is unavailable"
+        try:
+            deals = history_getter(ticket=deal_ticket)
+        except Exception as exc:
+            return None, f"execution deal lookup failed: {exc}"
+        if deals is None:
+            return None, f"execution deal lookup failed: {self.mt5.last_error()}"
+        matching_deals = [
+            deal for deal in deals
+            if getattr(deal, "ticket", None) == deal_ticket
+            and getattr(deal, "magic", None) == MAGIC
+            and getattr(deal, "symbol", None) == symbol
+            and getattr(deal, "entry", None) == _DEAL_ENTRY_IN
+            and int(getattr(deal, "position_id", 0) or 0) > 0
+        ]
+        if len(matching_deals) != 1:
+            return None, (
+                "execution deal did not resolve to exactly one Trade Oracle entry "
+                f"position (matches={len(matching_deals)})"
+            )
+        position_id = int(matching_deals[0].position_id)
         positions = self.mt5.positions_get(symbol=symbol)
         if positions is None:
             return None, f"positions_get failed: {self.mt5.last_error()}"
         candidates = [
-            p for p in positions
-            if getattr(p, "magic", None) == MAGIC
-            and (
-                getattr(p, "ticket", None) == order_ticket
-                or getattr(p, "identifier", None) == order_ticket
-            )
+            position for position in positions
+            if getattr(position, "magic", None) == MAGIC
+            and getattr(position, "identifier", None) == position_id
         ]
         if len(candidates) != 1:
-            return None, f"expected one matching bot position, found {len(candidates)}"
+            return None, (
+                f"expected one live position for execution deal {deal_ticket} "
+                f"(position_id={position_id}), found {len(candidates)}"
+            )
         position = candidates[0]
         info = self.mt5.symbol_info(symbol)
         tick_size = Decimal(str(getattr(info, "trade_tick_size", 0) or 0))
