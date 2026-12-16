@@ -415,7 +415,10 @@ class AutoTrader:
         try:
             deals = self.broker.closed_deals(self.clock())
         except Exception as exc:
-            self.halt(f"MT5 closing-deal history unavailable; lifecycle cannot be reconciled: {exc}")
+            self.halt(
+                "MT5 closing-deal history unavailable; lifecycle cannot be reconciled: "
+                f"{exc}",
+            )
             return
         for deal in deals:
             if deal.ticket not in known:
