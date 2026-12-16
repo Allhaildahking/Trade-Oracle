@@ -169,8 +169,14 @@ class AutoTrader:
             return [f"stopped: delete {self.stop_file} to resume"]
         if weekend_flatten_time(self.clock()):
             for position in self.broker.bot_positions():
-                self.broker.close_position(position)
-                self._tell(f"Closed {position.symbol} before the weekend")
+                closed = self.broker.close_position(position)
+                if closed:
+                    self._tell(f"Closed {position.symbol} before the weekend")
+                else:
+                    self.halt(
+                        f"FAILED TO CLOSE {position.symbol} position {position.ticket} "
+                        "before the weekend; check MT5 immediately"
+                    )
         if not market_is_open_for_entries(self.clock()):
             return ["weekend window: no new trades"]
         clock_problem = self._clock_problem()
