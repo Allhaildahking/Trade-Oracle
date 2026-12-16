@@ -445,7 +445,10 @@ def test_unavailable_position_protection_query_persistently_halts(tmp_path):
     output = bot.run_cycle()
     assert broker.orders == []
     assert (tmp_path / "STOP").exists()
-    assert any("cannot verify broker-side SL/TP" in line for line in output)
+    assert any(
+        "cannot verify broker-side SL/TP" in record.get("reason", "")
+        for record in bot.journal.records()
+    )
 
 
 def test_unavailable_deal_history_persistently_halts(tmp_path):
