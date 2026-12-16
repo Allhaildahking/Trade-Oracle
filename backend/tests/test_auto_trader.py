@@ -253,3 +253,11 @@ def test_dry_run_record_does_not_block_a_real_order(tmp_path):
     trader(tmp_path, broker, send=False).run_cycle()
     trader(tmp_path, broker, send=True).run_cycle()
     assert len(broker.orders) == 1
+
+
+def test_partial_fill_halts_and_does_not_claim_completion(tmp_path):
+    broker = FakeBroker(status="PARTIAL")
+    output = trader(tmp_path, broker).run_cycle()
+    assert any("halted, reconcile MT5 (partial)" in line for line in output)
+    assert (tmp_path / "STOP").exists()
+    assert len(broker.orders) == 1
