@@ -43,6 +43,7 @@ def test_protection_audit_detects_missing_and_misaligned_levels():
     issues = protection_issues(position, info, FakeMT5())
 
     assert any("missing broker-side SL or TP" in issue for issue in issues)
+    assert any("TP is not tick-aligned" in issue for issue in issues)
 
 
 def test_journal_reader_does_not_create_missing_directory(tmp_path):
