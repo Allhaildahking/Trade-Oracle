@@ -269,10 +269,16 @@ class AutoTrader:
             self.halt(f"order outcome unknown for {summary}: {exc}")
             return "halted, check MT5"
         self.journal.append(result.status, key=key, detail=result.detail, ticket=result.ticket)
-        if result.status == "UNKNOWN":
-            self.halt(f"order outcome unknown for {summary}: {result.detail}")
-            return "halted, check MT5"
-        self._tell(f"{result.status}: {summary} ({result.detail})")
+        if result.status in ("UNKNOWN", "PARTIAL"):
+            self.halt(
+                f"order requires broker reconciliation for {summary}: "
+                f"{result.status} {result.detail}"
+            )
+            return f"halted, reconcile MT5 ({result.status.lower()})"
+        self._tell(
+            f"{result.status}: {summary} "
+            f"(filled={result.filled_volume}, price={result.fill_price}; {result.detail})"
+        )
         self._protect_positions()
         return f"{result.status.lower()}, {summary}"
 
