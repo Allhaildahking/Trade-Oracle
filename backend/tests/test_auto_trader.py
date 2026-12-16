@@ -432,3 +432,39 @@ def test_lifecycle_reconciliation_records_net_pnl_and_deal_costs(tmp_path):
         and r["closing_deals"] == 1
         for r in records
     )
+
+
+def test_unavailable_position_protection_query_persistently_halts(tmp_path):
+    broker = FakeBroker()
+
+    def fail_positions():
+        raise RuntimeError("MT5 positions unavailable")
+
+    broker.unprotected_positions = fail_positions
+    bot = trader(tmp_path, broker)
+    bot.run_cycle()
+    assert broker.orders == []
+    assert (tmp_path / "STOP").exists()
+    assert any(
+        "cannot verify broker-side SL/TP" in record.get("reason", "")
+        for record in bot.journal.records()
+    )
+
+
+def test_unavailable_deal_history_persistently_halts(tmp_path):
+    broker = FakeBroker()
+    broker.unprotected_positions = lambda: []
+
+    def fail_history(now):
+        raise RuntimeError("MT5 history unavailable")
+
+    broker.closed_deals = fail_history
+    bot = trader(tmp_path, broker)
+    output = bot.run_cycle()
+    assert broker.orders == []
+    assert (tmp_path / "STOP").exists()
+    assert any("stopped:" in line for line in output)
+    assert any(
+        "closing-deal history unavailable" in record.get("reason", "")
+        for record in bot.journal.records()
+    )
