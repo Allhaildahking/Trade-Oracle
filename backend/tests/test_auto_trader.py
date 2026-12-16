@@ -74,7 +74,7 @@ class FakeBroker:
 
     def place_market_order(self, **order):
         self.orders.append(order)
-        return NS(status=self.status, detail="d", ticket=1, protection_verified=True, position_ticket=1)
+        return NS(\n            status=self.status, detail="d", ticket=1,\n            protection_verified=True, position_ticket=1,\n        )
 
 
 def trader(tmp_path, broker, found=None, *, send=True):
@@ -365,11 +365,11 @@ def test_full_history_is_used_for_position_closures():
     mt5.history_deals_get = lambda start, end: [
         NS(
             ticket=71, position_id=50, symbol="EURUSDm", magic=MAGIC,
-            entry=0, type=0, time=1_797_000_000, volume=0.1, profit=0, commission=-0.2, swap=0, fee=0,
+            entry=0, type=0, time=1_797_000_000, volume=0.1, profit=0,\n            commission=-0.2, swap=0, fee=0,
         ),
         NS(
             ticket=72, position_id=50, symbol="EURUSDm", magic=MAGIC,
-            entry=1, type=1, time=1_797_000_001, volume=0.1, profit=12, commission=-1, swap=-0.5, fee=-0.1,
+            entry=1, type=1, time=1_797_000_001, volume=0.1, profit=12,\n            commission=-1, swap=-0.5, fee=-0.1,
         ),
     ]
     mt5.positions_get = lambda **kwargs: []
@@ -388,13 +388,13 @@ def test_full_history_is_used_for_position_closures():
 
 def test_lifecycle_mismatch_halts_new_entries(tmp_path):
     broker = FakeBroker()
-    broker.bot_positions = lambda: [NS(identifier=999, ticket=999, symbol="EURUSD", volume=D("0.1"))]
+    broker.bot_positions = lambda: [\n        NS(identifier=999, ticket=999, symbol="EURUSD", volume=D("0.1"))\n    ]
     broker.position_lifecycles = lambda now: []
     bot = trader(tmp_path, broker)
     output = bot.run_cycle()
     assert broker.orders == []
     assert (tmp_path / "STOP").exists()
-    assert any("missing entry history" in record.get("reason", "") for record in bot.journal.records())
+    assert any(\n        "missing entry history" in record.get("reason", "")\n        for record in bot.journal.records()\n    )
     assert any("stopped:" in line for line in output)
 
 
@@ -402,7 +402,7 @@ def test_lifecycle_reconciliation_records_net_pnl_and_deal_costs(tmp_path):
     broker = FakeBroker()
     broker.exposure = 1
     broker.bot_positions = lambda: []
-    broker.closed_deals = lambda now: [NS(ticket=22, position_id=11, symbol="EURUSD", profit=D("8.7"))]
+    broker.closed_deals = lambda now: [\n        NS(ticket=22, position_id=11, symbol="EURUSD", profit=D("8.7"))\n    ]
     broker.position_lifecycles = lambda now: [
         NS(
             position_id=11, entry_deals=(21,), exit_deals=(22,),
