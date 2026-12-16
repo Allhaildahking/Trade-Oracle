@@ -148,7 +148,7 @@ def test_unknown_order_outcome_halts(tmp_path):
 
 def test_position_without_stop_is_closed_and_halts(tmp_path):
     broker = FakeBroker()
-    broker.naked = [NS(ticket=7)]
+    broker.naked = [NS(ticket=7, magic=MAGIC)]
     trader(tmp_path, broker).run_cycle()
     assert broker.closed and (tmp_path / "STOP").exists() and broker.orders == []
 
@@ -249,6 +249,18 @@ def test_broker_rejects_volume_outside_broker_constraints_before_sending(volume)
     assert mt5.sent == []
 
 
+def test_close_position_refuses_manual_or_unverified_positions():
+    mt5 = FakeMT5()
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+    manual = NS(ticket=500, magic=0, symbol="EURUSDm", type=mt5.ORDER_TYPE_BUY, volume=0.05)
+    forged = NS(ticket=999, magic=MAGIC, symbol="EURUSDm", type=mt5.ORDER_TYPE_BUY, volume=0.05)
+
+    assert broker.close_position(manual) is False
+    assert broker.close_position(forged) is False
+    assert mt5.sent == []
+
+
 def test_flattens_bot_positions_before_weekend(tmp_path):
     from app.execution.auto_trader import weekend_flatten_time
 
@@ -322,7 +334,7 @@ def test_safety_close_only_reports_a_completed_close(retcode, closed):
     mt5 = FakeMT5(retcode=retcode)
     broker = MT5DemoBroker(mt5)
     broker.connect()
-    position = NS(ticket=7, symbol="EURUSD", type=mt5.ORDER_TYPE_BUY, volume=0.1)
+    position = NS(ticket=500, magic=MAGIC, symbol="EURUSDm", type=mt5.ORDER_TYPE_BUY, volume=0.05)
     assert broker.close_position(position) is closed
 
 
