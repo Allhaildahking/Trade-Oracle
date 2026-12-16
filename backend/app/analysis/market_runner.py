@@ -37,7 +37,6 @@ class MarketRunner:
             else DEFAULT_ACTIVE_INSTRUMENTS
         )
         snapshot = None
-        news_warning = None
         if all(hasattr(self.oracle, name) for name in ("market", "calendar", "news")):
             try:
                 snapshot = LiveMarketSnapshotBuilder(
@@ -46,7 +45,12 @@ class MarketRunner:
                     news=self.oracle.news,
                 ).build(instruments, checked_at=now)
                 if snapshot.news_error is not None:
-                    news_warning = f"NEWS_UNAVAILABLE: {snapshot.news_error}"
+                    reason = f"NEWS_UNAVAILABLE: {snapshot.news_error}"
+                    analyses = tuple(
+                        _blocked_analysis(instrument, reason)
+                        for instrument in instruments
+                    )
+                    return _build_scan(analyses, instruments), analyses
             except ProviderError as exc:
                 # Calendar and other required provider failures remain hard blocks.
                 analyses = tuple(
@@ -73,11 +77,6 @@ class MarketRunner:
                 for instrument in instruments
             )
 
-        if news_warning is not None:
-            analyses = tuple(
-                replace(analysis, reasons=(*analysis.reasons, news_warning))
-                for analysis in analyses
-            )
         return _build_scan(analyses, instruments), analyses
 
     def run_report(
