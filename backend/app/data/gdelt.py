@@ -29,7 +29,8 @@ def _fetch_gdelt(params: dict[str, str | int]) -> object:
             message = str(exc)
             is_rate_limited = "Provider HTTP 429:" in message
             is_transient_bad_response = "Provider response was not valid JSON" in message
-            if not (is_rate_limited or is_transient_bad_response) or attempt >= _MAX_RATE_LIMIT_RETRIES:
+            retryable = is_rate_limited or is_transient_bad_response
+            if not retryable or attempt >= _MAX_RATE_LIMIT_RETRIES:
                 raise
             time.sleep(_RATE_LIMIT_WAIT_SECONDS)
     raise AssertionError("unreachable")
