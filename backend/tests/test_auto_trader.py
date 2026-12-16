@@ -279,7 +279,10 @@ def test_unresolved_intent_after_restart_halts_all_new_entries(tmp_path):
     assert any("stopped:" in line for line in output)
 
 
-@pytest.mark.parametrize(("retcode", "closed"), [(10009, True), (10010, False), (10008, False), (10012, False)])
+@pytest.mark.parametrize(
+    ("retcode", "closed"),
+    [(10009, True), (10010, False), (10008, False), (10012, False)],
+)
 def test_safety_close_only_reports_a_completed_close(retcode, closed):
     mt5 = FakeMT5(retcode=retcode)
     broker = MT5DemoBroker(mt5)
@@ -298,4 +301,4 @@ def test_failed_weekend_close_halts_and_reports_manual_action(tmp_path):
     output = bot.run_cycle()
     assert (tmp_path / "STOP").exists()
     assert any("weekend window" in line for line in output)
-    assert any("FAILED TO CLOSE EURUSD position 9" in line for line in bot.journal.records()[-1].get("reason", ""))
+    assert "FAILED TO CLOSE EURUSD position 9" in bot.journal.records()[-1]["reason"]
