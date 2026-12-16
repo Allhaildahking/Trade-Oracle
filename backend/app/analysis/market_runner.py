@@ -45,9 +45,18 @@ class MarketRunner:
                     news=self.oracle.news,
                 ).build(instruments, checked_at=now)
                 if snapshot.news_error is not None:
+                    # GDELT headlines currently contribute directional evidence only
+                    # to XAU. FX scoring ignores headlines without a sentiment score,
+                    # so keep FX analysis available while explicitly blocking gold.
                     reason = f"NEWS_UNAVAILABLE: {snapshot.news_error}"
                     analyses = tuple(
                         _blocked_analysis(instrument, reason)
+                        if instrument.upper().startswith("XAUUSD")
+                        else self.oracle.analyze_pair(
+                            instrument,
+                            checked_at=now,
+                            snapshot=snapshot,
+                        )
                         for instrument in instruments
                     )
                     return _build_scan(analyses, instruments), analyses

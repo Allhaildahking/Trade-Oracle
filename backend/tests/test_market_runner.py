@@ -96,7 +96,7 @@ def test_market_runner_renders_report_from_same_scan() -> None:
     assert tuple(item.instrument for item in analyses) == ACTIVE
 
 
-def test_market_runner_blocks_entire_scan_when_news_is_unavailable(
+def test_market_runner_blocks_gold_but_keeps_fx_scan_when_news_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import app.analysis.market_runner as market_runner_module
@@ -119,9 +119,15 @@ def test_market_runner_blocks_entire_scan_when_news_is_unavailable(
     result, analyses = MarketRunner(oracle=oracle).scan(checked_at=CHECKED_AT)
 
     assert result.active_instruments == ACTIVE
-    assert all(item.decision == "BLOCKED" for item in analyses)
-    assert all("NEWS_UNAVAILABLE" in item.reasons[0] for item in analyses)
-    assert oracle.instruments == []
+    by_instrument = {item.instrument: item for item in analyses}
+    assert by_instrument["XAUUSD"].decision == "BLOCKED"
+    assert "NEWS_UNAVAILABLE" in by_instrument["XAUUSD"].reasons[0]
+    assert all(
+        by_instrument[instrument].decision == "NO_TRADE"
+        for instrument in ACTIVE
+        if instrument != "XAUUSD"
+    )
+    assert oracle.instruments == [item for item in ACTIVE if item != "XAUUSD"]
 
 
 def test_market_runner_still_blocks_when_required_provider_fails(
