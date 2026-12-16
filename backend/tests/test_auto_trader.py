@@ -338,6 +338,36 @@ def test_safety_close_only_reports_a_completed_close(retcode, closed):
     assert broker.close_position(position) is closed
 
 
+
+def test_protection_close_exception_persistently_halts(tmp_path):
+    broker = FakeBroker()
+    broker.naked = [NS(ticket=7, magic=MAGIC)]
+    broker.close_position = lambda position: (_ for _ in ()).throw(RuntimeError("MT5 timeout"))
+    bot = trader(tmp_path, broker)
+
+    output = bot.run_cycle()
+
+    assert broker.orders == []
+    assert bot.stop_file.exists()
+    assert any("close request failed: MT5 timeout" in item for item in bot.journal.records() if item["event"] == "HALT")
+    assert any("stopped:" in line for line in output)
+
+
+def test_weekend_close_exception_persistently_halts(tmp_path):
+    friday = datetime(2026, 12, 11, 21, tzinfo=UTC)
+    broker = FakeBroker()
+    broker.bot_positions = lambda: [NS(ticket=9, symbol="EURUSD")]
+    broker.close_position = lambda position: (_ for _ in ()).throw(RuntimeError("MT5 timeout"))
+    bot = trader(tmp_path, broker)
+    bot.clock = lambda: friday
+
+    output = bot.run_cycle()
+
+    assert bot.stop_file.exists()
+    assert any("close request failed: MT5 timeout" in item.get("reason", "") for item in bot.journal.records())
+    assert output == ["weekend window: no new trades"]
+
+
 def test_failed_weekend_close_halts_and_reports_manual_action(tmp_path):
     friday = datetime(2026, 12, 11, 21, tzinfo=UTC)
     broker = FakeBroker()
