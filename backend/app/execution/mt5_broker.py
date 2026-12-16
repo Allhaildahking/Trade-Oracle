@@ -375,6 +375,38 @@ class MT5DemoBroker:
         point = Decimal(str(getattr(info, "point", 0) or 0))
         if tick_size <= 0 or point <= 0:
             return OrderResult("REJECTED", "broker tick-size or point metadata is invalid")
+
+        # Recheck the final volume against the *mapped broker symbol* immediately
+        # before order_check/order_send. This is a second line of defence if the
+        # symbol map or broker contract metadata differs from the sizing snapshot.
+        try:
+            requested_volume = Decimal(str(volume))
+            minimum_volume = Decimal(str(info.volume_min))
+            maximum_volume = Decimal(str(info.volume_max))
+            volume_step = Decimal(str(info.volume_step))
+        except (AttributeError, TypeError, ValueError):
+            return OrderResult("REJECTED", "broker volume metadata is unavailable")
+        if (
+            requested_volume <= 0
+            or minimum_volume <= 0
+            or maximum_volume < minimum_volume
+            or volume_step <= 0
+        ):
+            return OrderResult("REJECTED", "broker volume metadata or requested volume is invalid")
+        if requested_volume < minimum_volume or requested_volume > maximum_volume:
+            return OrderResult(
+                "REJECTED",
+                f"requested volume {requested_volume} is outside broker limits "
+                f"{minimum_volume}..{maximum_volume} for {symbol}",
+            )
+        volume_steps = requested_volume / volume_step
+        if volume_steps != volume_steps.to_integral_value():
+            return OrderResult(
+                "REJECTED",
+                f"requested volume {requested_volume} is not aligned to broker step "
+                f"{volume_step} for {symbol}",
+            )
+
         entry, sl, tp = map(Decimal, (str(price), str(stop_loss), str(take_profit)))
         if any(
             (value / tick_size) != (value / tick_size).to_integral_value()
