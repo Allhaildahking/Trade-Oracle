@@ -74,7 +74,7 @@ class FakeBroker:
 
     def place_market_order(self, **order):
         self.orders.append(order)
-        return NS(status=self.status, detail="d", ticket=1)
+        return NS(status=self.status, detail="d", ticket=1, protection_verified=True, position_ticket=1)
 
 
 def trader(tmp_path, broker, found=None, *, send=True):
@@ -178,7 +178,7 @@ class FakeMT5:
         return NS(trade_allowed=True)
 
     def symbol_info(self, symbol):
-        return NS(filling_mode=2)
+        return NS(filling_mode=2, trade_tick_size=0.01, point=0.01, trade_stops_level=0)
 
     def order_check(self, request):
         return NS(retcode=0, comment="")
@@ -189,6 +189,12 @@ class FakeMT5:
     def order_send(self, request):
         self.sent.append(request)
         return NS(retcode=self.retcode, comment="c", order=5, volume=0.05, price=1.101)
+
+    def positions_get(self, **kwargs):
+        return [NS(
+            ticket=5, identifier=5, magic=MAGIC, symbol=kwargs.get("symbol", "EURUSDm"),
+            sl=1.09, tp=1.13, type=self.ORDER_TYPE_BUY, price_open=1.101, volume=0.05,
+        )]
 
 
 @pytest.mark.parametrize(
@@ -302,3 +308,79 @@ def test_failed_weekend_close_halts_and_reports_manual_action(tmp_path):
     assert (tmp_path / "STOP").exists()
     assert any("weekend window" in line for line in output)
     assert "FAILED TO CLOSE EURUSD position 9" in bot.journal.records()[-1]["reason"]
+
+
+
+@pytest.mark.parametrize(
+    ("sl", "tp", "verified"),
+    [(1.09, 1.13, True), (0.0, 1.13, False), (1.08, 1.13, False)],
+)
+def test_full_fill_requires_matching_broker_side_protection(sl, tp, verified):
+    mt5 = FakeMT5()
+    original = mt5.positions_get
+
+    def positions_get(**kwargs):
+        positions = original(**kwargs)
+        positions[0].sl = sl
+        positions[0].tp = tp
+        return positions
+
+    mt5.positions_get = positions_get
+    broker = MT5DemoBroker(mt5, symbols={"EURUSD": "EURUSDm"})
+    broker.connect()
+    result = broker.place_market_order(
+        instrument="EURUSD", direction="BUY", volume=D("0.1"), price=D("1.1"),
+        stop_loss=D("1.09"), take_profit=D("1.13"),
+    )
+    if verified:
+        assert result.status == "FILLED" and result.protection_verified
+        assert result.position_ticket == 5
+    else:
+        assert result.status == "UNKNOWN" and not result.protection_verified
+
+
+@pytest.mark.parametrize(
+    ("direction", "price", "sl", "tp"),
+    [
+        ("BUY", D("1.1"), D("1.11"), D("1.13")),
+        ("BUY", D("1.1"), D("1.09"), D("1.08")),
+        ("SELL", D("1.1"), D("1.09"), D("1.08")),
+        ("SELL", D("1.1"), D("1.12"), D("1.13")),
+    ],
+)
+def test_broker_rejects_wrong_side_sl_tp_before_sending(direction, price, sl, tp):
+    mt5 = FakeMT5()
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+    result = broker.place_market_order(
+        instrument="EURUSD", direction=direction, volume=D("0.1"), price=price,
+        stop_loss=sl, take_profit=tp,
+    )
+    assert result.status == "REJECTED"
+    assert mt5.sent == []
+
+
+def test_full_history_is_used_for_position_closures():
+    mt5 = FakeMT5()
+    mt5.history_deals_get = lambda start, end: [
+        NS(
+            ticket=71, position_id=50, symbol="EURUSDm", magic=MAGIC,
+            entry=0, type=0, volume=0.1, profit=0, commission=0, swap=0, fee=0,
+        ),
+        NS(
+            ticket=72, position_id=50, symbol="EURUSDm", magic=MAGIC,
+            entry=1, type=1, volume=0.1, profit=12, commission=-1, swap=-0.5, fee=-0.1,
+        ),
+    ]
+    mt5.positions_get = lambda **kwargs: []
+    broker = MT5DemoBroker(mt5)
+    broker.connect()
+    now = datetime(2026, 12, 16, tzinfo=UTC)
+    closed = broker.closed_deals(now)
+    assert [(deal.ticket, deal.profit) for deal in closed] == [(72, D("10.4"))]
+    lifecycle = broker.position_lifecycles(now)
+    assert lifecycle[0].entry_deals == (71,)
+    assert lifecycle[0].exit_deals == (72,)
+    assert lifecycle[0].opened_volume == D("0.1")
+    assert lifecycle[0].closed_volume == D("0.1")
+    assert lifecycle[0].net_realized == D("10.4")
