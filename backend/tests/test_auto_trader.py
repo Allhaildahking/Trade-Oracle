@@ -286,3 +286,16 @@ def test_safety_close_only_reports_a_completed_close(retcode, closed):
     broker.connect()
     position = NS(ticket=7, symbol="EURUSD", type=mt5.ORDER_TYPE_BUY, volume=0.1)
     assert broker.close_position(position) is closed
+
+
+def test_failed_weekend_close_halts_and_reports_manual_action(tmp_path):
+    friday = datetime(2026, 12, 11, 21, tzinfo=UTC)
+    broker = FakeBroker()
+    broker.bot_positions = lambda: [NS(ticket=9, symbol="EURUSD")]
+    broker.close_position = lambda position: False
+    bot = trader(tmp_path, broker)
+    bot.clock = lambda: friday
+    output = bot.run_cycle()
+    assert (tmp_path / "STOP").exists()
+    assert any("weekend window" in line for line in output)
+    assert any("FAILED TO CLOSE EURUSD position 9" in line for line in bot.journal.records()[-1].get("reason", ""))
