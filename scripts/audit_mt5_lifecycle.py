@@ -165,7 +165,9 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
     if not deals:
         warnings.append("MT5 returned no history deals; lifetime history cannot be established.")
     if not bot_entries and not positions:
-        warnings.append("No Trade Oracle entry deals or live positions were found in returned history.")
+        warnings.append(
+            "No Trade Oracle entry deals or live positions were found in returned history."
+        )
 
     lifecycles = broker.position_lifecycles(now)
     lifecycle_by_id = {item.position_id: item for item in lifecycles}
