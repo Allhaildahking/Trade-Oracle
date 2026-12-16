@@ -384,3 +384,39 @@ def test_full_history_is_used_for_position_closures():
     assert lifecycle[0].opened_volume == D("0.1")
     assert lifecycle[0].closed_volume == D("0.1")
     assert lifecycle[0].net_realized == D("10.2")
+
+
+def test_lifecycle_mismatch_halts_new_entries(tmp_path):
+    broker = FakeBroker()
+    broker.bot_positions = lambda: [NS(identifier=999, ticket=999, symbol="EURUSD", volume=D("0.1"))]
+    broker.position_lifecycles = lambda now: []
+    bot = trader(tmp_path, broker)
+    output = bot.run_cycle()
+    assert broker.orders == []
+    assert (tmp_path / "STOP").exists()
+    assert any("missing entry history" in record.get("reason", "") for record in bot.journal.records())
+    assert any("stopped:" in line for line in output)
+
+
+def test_lifecycle_reconciliation_records_net_pnl_and_deal_costs(tmp_path):
+    broker = FakeBroker()
+    broker.exposure = 1
+    broker.bot_positions = lambda: []
+    broker.closed_deals = lambda now: [NS(ticket=22, position_id=11, symbol="EURUSD", profit=D("8.7"))]
+    broker.position_lifecycles = lambda now: [
+        NS(
+            position_id=11, entry_deals=(21,), exit_deals=(22,),
+            opened_volume=D("0.1"), closed_volume=D("0.1"),
+            net_realized=D("8.7"), open_volume=D("0"),
+        )
+    ]
+    bot = trader(tmp_path, broker)
+    bot.run_cycle()
+    records = bot.journal.records()
+    assert any(r["event"] == "CLOSED" and r["deal"] == 22 for r in records)
+    assert any(
+        r["event"] == "LIFECYCLE_RECONCILED"
+        and r["net_realized"] == "8.7"
+        and r["closing_deals"] == 1
+        for r in records
+    )
