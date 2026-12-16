@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from scripts.audit_mt5_lifecycle import (
+from app.execution.mt5_audit import (
     expected_protection_by_order,
     protection_issues,
     read_journal,
