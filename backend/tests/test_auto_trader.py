@@ -365,11 +365,11 @@ def test_full_history_is_used_for_position_closures():
     mt5.history_deals_get = lambda start, end: [
         NS(
             ticket=71, position_id=50, symbol="EURUSDm", magic=MAGIC,
-            entry=0, type=0, volume=0.1, profit=0, commission=0, swap=0, fee=0,
+            entry=0, type=0, time=1_797_000_000, volume=0.1, profit=0, commission=-0.2, swap=0, fee=0,
         ),
         NS(
             ticket=72, position_id=50, symbol="EURUSDm", magic=MAGIC,
-            entry=1, type=1, volume=0.1, profit=12, commission=-1, swap=-0.5, fee=-0.1,
+            entry=1, type=1, time=1_797_000_001, volume=0.1, profit=12, commission=-1, swap=-0.5, fee=-0.1,
         ),
     ]
     mt5.positions_get = lambda **kwargs: []
@@ -383,4 +383,4 @@ def test_full_history_is_used_for_position_closures():
     assert lifecycle[0].exit_deals == (72,)
     assert lifecycle[0].opened_volume == D("0.1")
     assert lifecycle[0].closed_volume == D("0.1")
-    assert lifecycle[0].net_realized == D("10.4")
+    assert lifecycle[0].net_realized == D("10.2")
