@@ -7,14 +7,14 @@ Run it with a logged-in MT5 demo terminal:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+import json
 import os
 from pathlib import Path
 import sys
 from typing import Any
 
-from app.execution.journal import Journal
 from app.execution.mt5_broker import MAGIC, MT5DemoBroker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +88,23 @@ def protection_issues(position: Any, info: Any, mt5: Any) -> list[str]:
     return issues
 
 
+def read_journal(path: Path) -> list[dict]:
+    """Read journal records without creating directories or modifying the file."""
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    records: list[dict] = []
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            if index != len(lines) - 1:
+                raise
+    return records
+
+
 def expected_protection_by_order(records: list[dict]) -> dict[int, dict]:
     intents = {
         record.get("key"): record
@@ -113,8 +130,7 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
     now = datetime.now(UTC)
     positions = broker.bot_positions()
     deals = broker._deals(HISTORY_START, now)
-    journal = Journal(journal_path)
-    records = journal.records()
+    records = read_journal(journal_path)
     expected_by_order = expected_protection_by_order(records)
 
     bot_entries = [
@@ -159,7 +175,7 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
         if getattr(position, "identifier", None) is not None
     }
 
-    print("\\nBROKER POSITIONS")
+    print("\nBROKER POSITIONS")
     if not positions:
         print("No open Trade Oracle positions.")
     for position in positions:
@@ -206,7 +222,7 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
                 "in journal; geometry and broker-side presence were checked only."
             )
 
-    print("\\nPOSITION LIFECYCLES")
+    print("\nPOSITION LIFECYCLES")
     if not lifecycles:
         print("No lifecycles reconstructed from returned history.")
     for lifecycle in lifecycles:
@@ -279,7 +295,7 @@ def audit(broker: MT5DemoBroker, journal_path: Path) -> int:
                 f"deal {ticket}: journal net {journal_net} differs from broker net {broker_net}"
             )
 
-    print("\\nAUDIT FINDINGS")
+    print("\nAUDIT FINDINGS")
     for item in errors:
         print(f"FAIL: {item}")
     for item in warnings:
@@ -298,7 +314,7 @@ def main() -> int:
     load_env_file(ROOT / ".env")
     broker = MT5DemoBroker(
         symbols=symbol_map(),
-        server_utc_offset=__import__("datetime").timedelta(
+        server_utc_offset=timedelta(
             hours=float(os.getenv("MT5_SERVER_UTC_OFFSET_HOURS") or 0)
         ),
     )
