@@ -32,9 +32,24 @@ def get_json(
     request = Request(url + query, data=body, headers=request_headers, method=method)
     try:
         with urlopen(request, timeout=20) as response:
-            return json.loads(response.read().decode("utf-8"))
+            content_type = response.headers.get("Content-Type", "unknown")
+            raw = response.read()
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ProviderError(
+                    f"Provider response was not UTF-8 ({content_type})"
+                ) from exc
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as exc:
+                preview = " ".join(text[:160].split())
+                raise ProviderError(
+                    "Provider response was not valid JSON "
+                    f"({content_type}): {exc}; body preview={preview!r}"
+                ) from exc
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         raise ProviderError(f"Provider HTTP {exc.code}: {detail[:500]}") from exc
-    except (URLError, TimeoutError, json.JSONDecodeError) as exc:
+    except (URLError, TimeoutError) as exc:
         raise ProviderError(f"Provider request failed: {exc}") from exc

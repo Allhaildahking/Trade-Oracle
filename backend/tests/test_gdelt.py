@@ -95,3 +95,48 @@ def test_gdelt_stops_after_bounded_rate_limit_retries(
     with pytest.raises(ProviderError, match="HTTP 429"):
         GDELTNewsProvider().get_news(currencies=("USD",))
     assert calls == 3
+
+
+def test_gdelt_retries_transient_non_json_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+    waits: list[int] = []
+
+    def flaky_response(url, params):
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise ProviderError(
+                "Provider response was not valid JSON (text/html): "
+                "Expecting value; body preview='<html>temporary gateway error</html>'"
+            )
+        return {"articles": []}
+
+    monkeypatch.setattr(gdelt_module, "get_json", flaky_response)
+    monkeypatch.setattr(gdelt_module.time, "sleep", waits.append)
+
+    assert GDELTNewsProvider().get_news(currencies=("USD",)) == []
+    assert calls == 3
+    assert waits == [5, 5]
+
+
+def test_gdelt_keeps_failing_closed_after_non_json_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def broken_response(url, params):
+        nonlocal calls
+        calls += 1
+        raise ProviderError(
+            "Provider response was not valid JSON (text/html): "
+            "Expecting value; body preview='<html>upstream error</html>'"
+        )
+
+    monkeypatch.setattr(gdelt_module, "get_json", broken_response)
+    monkeypatch.setattr(gdelt_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(ProviderError, match="not valid JSON"):
+        GDELTNewsProvider().get_news(currencies=("USD",))
+    assert calls == 3
