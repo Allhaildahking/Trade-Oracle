@@ -261,3 +261,13 @@ def test_partial_fill_halts_and_does_not_claim_completion(tmp_path):
     assert any("halted, reconcile MT5 (partial)" in line for line in output)
     assert (tmp_path / "STOP").exists()
     assert len(broker.orders) == 1
+
+
+def test_unresolved_intent_after_restart_halts_all_new_entries(tmp_path):
+    broker = FakeBroker()
+    bot = trader(tmp_path, broker)
+    bot.journal.append("INTENT", at=NOW, key="EURUSD:BUY:unresolved", order="BUY")
+    output = bot.run_cycle()
+    assert broker.orders == []
+    assert (tmp_path / "STOP").exists()
+    assert any("stopped:" in line for line in output)
