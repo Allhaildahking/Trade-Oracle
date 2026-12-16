@@ -26,6 +26,8 @@ class OrderResult:
     ticket: int | None = None
     filled_volume: Decimal | None = None
     fill_price: Decimal | None = None
+    position_ticket: int | None = None
+    protection_verified: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +36,19 @@ class ClosedDeal:
     position_id: int
     symbol: str
     profit: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class PositionLifecycle:
+    position_id: int
+    symbol: str
+    entry_deals: tuple[int, ...]
+    exit_deals: tuple[int, ...]
+    opened_volume: Decimal
+    closed_volume: Decimal
+    net_realized: Decimal
+    open_ticket: int | None
+    open_volume: Decimal
 
 
 class MT5DemoBroker:
@@ -125,8 +140,9 @@ class MT5DemoBroker:
         return max(Decimal("0"), -total)
 
     def closed_deals(self, now: datetime) -> list[ClosedDeal]:
-        """Closing deals from the last 14 days for positions this bot opened."""
-        deals = self._deals(now - timedelta(days=14), now)
+        """Closing deals for bot positions across the full available broker history."""
+        # Pull the full available account history; position lifecycles can outlive 14 days.
+        deals = self._deals(datetime(2000, 1, 1, tzinfo=UTC), now)
         ours = {
             d.position_id for d in deals if d.magic == MAGIC and d.entry == _DEAL_ENTRY_IN
         }
@@ -135,6 +151,52 @@ class MT5DemoBroker:
             for d in deals
             if d.position_id in ours and d.entry in _CLOSING_ENTRIES
         ]
+
+    def position_lifecycles(self, now: datetime) -> list[PositionLifecycle]:
+        """Rebuild bot position lifecycles from broker history and live positions."""
+        deals = self._deals(datetime(2000, 1, 1, tzinfo=UTC), now)
+        own_ids = {
+            int(deal.position_id)
+            for deal in deals
+            if getattr(deal, "magic", None) == MAGIC
+            and getattr(deal, "entry", None) == _DEAL_ENTRY_IN
+        }
+        positions = self.bot_positions()
+        open_by_id = {
+            int(position.identifier): position
+            for position in positions
+            if getattr(position, "identifier", None)
+        }
+        grouped: dict[int, list[Any]] = {position_id: [] for position_id in own_ids}
+        for deal in deals:
+            position_id = int(getattr(deal, "position_id", 0) or 0)
+            if position_id in grouped:
+                grouped[position_id].append(deal)
+        lifecycles = []
+        for position_id, items in grouped.items():
+            entries = [d for d in items if getattr(d, "entry", None) == _DEAL_ENTRY_IN]
+            exits = [d for d in items if getattr(d, "entry", None) in _CLOSING_ENTRIES]
+            opened = sum((Decimal(str(d.volume)) for d in entries), Decimal("0"))
+            closed = sum((Decimal(str(d.volume)) for d in exits), Decimal("0"))
+            position = open_by_id.get(position_id)
+            open_volume = (
+                Decimal(str(position.volume)) if position is not None else Decimal("0")
+            )
+            symbol = position.symbol if position is not None else items[0].symbol
+            lifecycles.append(
+                PositionLifecycle(
+                    position_id=position_id,
+                    symbol=symbol,
+                    entry_deals=tuple(sorted(int(d.ticket) for d in entries)),
+                    exit_deals=tuple(sorted(int(d.ticket) for d in exits)),
+                    opened_volume=opened,
+                    closed_volume=closed,
+                    net_realized=sum((_net(d) for d in items), Decimal("0")),
+                    open_ticket=int(position.ticket) if position is not None else None,
+                    open_volume=open_volume,
+                )
+            )
+        return sorted(lifecycles, key=lambda item: item.position_id)
 
     # Orders -----------------------------------------------------------------
 
@@ -180,12 +242,29 @@ class MT5DemoBroker:
             # A placed order or timeout may still be active; reconcile before retrying.
             status = "UNKNOWN" if result.retcode in (10008, 10012) else "REJECTED"
             return OrderResult(status, f"retcode {result.retcode}: {result.comment}")
+        position, protection_error = self._verify_position_protection(
+            instrument=instrument,
+            direction=direction,
+            order_ticket=getattr(result, "order", None),
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+        )
+        if position is None:
+            return OrderResult(
+                "UNKNOWN",
+                "broker fill protection could not be verified: " f"{protection_error}",
+                getattr(result, "order", None),
+                Decimal(str(getattr(result, "volume", volume))),
+                Decimal(str(getattr(result, "price", price))),
+            )
         return OrderResult(
             "FILLED",
-            f"retcode {result.retcode}",
-            result.order,
+            f"retcode {result.retcode}; broker-side SL/TP verified",
+            getattr(result, "order", None),
             Decimal(str(getattr(result, "volume", volume))),
             Decimal(str(getattr(result, "price", price))),
+            int(position.ticket),
+            True,
         )
 
     def _prepare(self, instrument, direction, volume, price, stop_loss, take_profit):
@@ -195,6 +274,29 @@ class MT5DemoBroker:
         if terminal is None or not terminal.trade_allowed:
             return OrderResult("REJECTED", "Algo Trading is switched off in the MT5 terminal")
         symbol = self.symbol(instrument)
+        info = self.mt5.symbol_info(symbol)
+        if info is None:
+            return OrderResult("REJECTED", f"broker symbol metadata unavailable for {symbol}")
+        tick_size = Decimal(str(getattr(info, "trade_tick_size", 0) or 0))
+        point = Decimal(str(getattr(info, "point", 0) or 0))
+        if tick_size <= 0 or point <= 0:
+            return OrderResult("REJECTED", "broker tick-size or point metadata is invalid")
+        entry, sl, tp = map(Decimal, (str(price), str(stop_loss), str(take_profit)))
+        if any(
+            (value / tick_size) != (value / tick_size).to_integral_value()
+            for value in (entry, sl, tp)
+        ):
+            return OrderResult(
+                "REJECTED", "entry, stop loss and take profit must align to broker tick size"
+            )
+        if direction == "BUY" and not (sl < entry < tp):
+            return OrderResult("REJECTED", "BUY requires stop loss < entry < take profit")
+        if direction == "SELL" and not (tp < entry < sl):
+            return OrderResult("REJECTED", "SELL requires take profit < entry < stop loss")
+        stops_level = Decimal(str(getattr(info, "trade_stops_level", 0) or 0))
+        minimum_distance = stops_level * point
+        if min(abs(entry - sl), abs(entry - tp)) < minimum_distance:
+            return OrderResult("REJECTED", "SL/TP violates broker minimum stop distance")
         request = {
             "action": self.mt5.TRADE_ACTION_DEAL,
             "symbol": symbol,
@@ -214,6 +316,57 @@ class MT5DemoBroker:
             reason = getattr(check, "comment", None) or self.mt5.last_error()
             return OrderResult("REJECTED", f"broker pre-check failed: {reason}")
         return request
+
+    def _verify_position_protection(
+        self,
+        *,
+        instrument: str,
+        direction: str,
+        order_ticket: int | None,
+        stop_loss: Decimal,
+        take_profit: Decimal,
+    ) -> tuple[Any | None, str]:
+        """Prove the filled position carries the requested broker-side SL and TP."""
+        symbol = self.symbol(instrument)
+        positions = self.mt5.positions_get(symbol=symbol)
+        if positions is None:
+            return None, f"positions_get failed: {self.mt5.last_error()}"
+        candidates = [
+            p for p in positions
+            if getattr(p, "magic", None) == MAGIC
+            and (
+                getattr(p, "ticket", None) == order_ticket
+                or getattr(p, "identifier", None) == order_ticket
+            )
+        ]
+        if len(candidates) != 1:
+            return None, f"expected one matching bot position, found {len(candidates)}"
+        position = candidates[0]
+        info = self.mt5.symbol_info(symbol)
+        tick_size = Decimal(str(getattr(info, "trade_tick_size", 0) or 0))
+        if tick_size <= 0:
+            return None, "broker tick size unavailable during protection verification"
+        actual_sl = Decimal(str(getattr(position, "sl", 0) or 0))
+        actual_tp = Decimal(str(getattr(position, "tp", 0) or 0))
+        tolerance = tick_size / Decimal("2")
+        if actual_sl <= 0 or actual_tp <= 0:
+            return None, f"broker position is unprotected (SL={actual_sl}, TP={actual_tp})"
+        if abs(actual_sl - stop_loss) > tolerance or abs(actual_tp - take_profit) > tolerance:
+            return None, (
+                f"broker protection mismatch: expected SL/TP {stop_loss}/{take_profit}, "
+                f"received {actual_sl}/{actual_tp}"
+            )
+        is_buy = getattr(position, "type", None) == self.mt5.ORDER_TYPE_BUY
+        if (direction == "BUY") != is_buy:
+            return None, "broker position direction differs from submitted order"
+        open_price = Decimal(str(getattr(position, "price_open", 0) or 0))
+        if open_price <= 0:
+            return None, "broker position open price is unavailable"
+        if direction == "BUY" and not (actual_sl < open_price < actual_tp):
+            return None, "broker-side BUY protection is on the wrong side of entry"
+        if direction == "SELL" and not (actual_tp < open_price < actual_sl):
+            return None, "broker-side SELL protection is on the wrong side of entry"
+        return position, "verified"
 
     def bot_positions(self) -> list[Any]:
         positions = self.mt5.positions_get()
