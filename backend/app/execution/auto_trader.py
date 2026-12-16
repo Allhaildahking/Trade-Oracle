@@ -350,7 +350,7 @@ class AutoTrader:
             )
 
     def _reconcile_lifecycle(self) -> None:
-        """Fail closed when MT5 history, live positions, and the journal disagree."""
+        """Fail closed when MT5 history, live positions, and journal deals disagree."""
         rebuild = getattr(self.broker, "position_lifecycles", None)
         positions_getter = getattr(self.broker, "bot_positions", None)
         if rebuild is None or positions_getter is None:
@@ -359,6 +359,8 @@ class AutoTrader:
             lifecycles = rebuild(self.clock())
             positions = positions_getter()
             records = self.journal.records()
+            deals_getter = getattr(self.broker, "bot_deals", None)
+            broker_deals = deals_getter(self.clock()) if callable(deals_getter) else None
         except Exception as exc:
             self.halt(f"MT5 lifecycle reconciliation unavailable: {exc}")
             return
@@ -379,13 +381,24 @@ class AutoTrader:
         journalled_exits = {
             int(record["deal"])
             for record in records
-            if record.get("event") == "CLOSED" and record.get("deal") is not None
+            if record.get("deal") is not None
+            and (
+                record.get("event") == "CLOSED"
+                or (
+                    record.get("event") == "BROKER_DEAL"
+                    and record.get("entry") in (1, 2, 3)
+                )
+            )
         }
         history_exits: set[int] = set()
         total_realized = Decimal("0")
         for item in lifecycles:
             history_exits.update(item.exit_deals)
             total_realized += item.net_realized
+            problems.extend(
+                f"position {item.position_id}: {issue}"
+                for issue in getattr(item, "issues", ())
+            )
             if item.closed_volume > item.opened_volume:
                 problems.append(f"position {item.position_id} closed more volume than was opened")
             remaining = item.opened_volume - item.closed_volume
@@ -410,18 +423,125 @@ class AutoTrader:
                 "journal closing deal(s) absent from MT5 history: "
                 + ", ".join(map(str, sorted(journal_not_in_history)))
             )
+
+        if broker_deals is not None:
+            journalled_deals = {
+                int(record["deal"]): record
+                for record in records
+                if record.get("event") == "BROKER_DEAL" and record.get("deal") is not None
+            }
+            history_by_ticket = {deal.ticket: deal for deal in broker_deals}
+            missing_records = set(history_by_ticket) - set(journalled_deals)
+            extra_records = set(journalled_deals) - set(history_by_ticket)
+            if missing_records:
+                problems.append(
+                    "broker deal(s) missing from journal: "
+                    + ", ".join(map(str, sorted(missing_records)))
+                )
+            if extra_records:
+                problems.append(
+                    "journal deal(s) absent from broker history: "
+                    + ", ".join(map(str, sorted(extra_records)))
+                )
+            fields = (
+                ("position_id", "position", False),
+                ("order_ticket", "order", False),
+                ("symbol", "symbol", False),
+                ("entry", "entry", False),
+                ("deal_type", "type", False),
+                ("volume", "volume", True),
+                ("profit", "profit", True),
+                ("commission", "commission", True),
+                ("swap", "swap", True),
+                ("fee", "fee", True),
+                ("net", "net", True),
+            )
+            for ticket in sorted(set(history_by_ticket) & set(journalled_deals)):
+                broker_deal = history_by_ticket[ticket]
+                journal_record = journalled_deals[ticket]
+                for attribute, field_name, is_decimal in fields:
+                    expected = getattr(broker_deal, attribute)
+                    actual = journal_record.get(field_name)
+                    if is_decimal:
+                        matches = abs(Decimal(str(actual)) - Decimal(str(expected))) <= Decimal(
+                            "0.00000001"
+                        )
+                    else:
+                        matches = actual == expected
+                    if not matches:
+                        problems.append(
+                            f"deal {ticket} {field_name} mismatch: "
+                            f"journal={actual}, broker={expected}"
+                        )
+
         if problems:
             self.halt("position lifecycle mismatch: " + "; ".join(problems))
             return
+        totals = {
+            field: sum(
+                (getattr(deal, field) for deal in broker_deals), Decimal("0")
+            )
+            for field in ("profit", "commission", "swap", "fee", "net")
+        } if broker_deals is not None else {}
         self.journal.append(
             "LIFECYCLE_RECONCILED",
             open_positions=len(positions),
             tracked_positions=len(lifecycles),
             closing_deals=len(history_exits),
             net_realized=str(total_realized),
+            **{f"broker_{key}": str(value) for key, value in totals.items()},
         )
 
     def _record_results(self) -> None:
+        deals_getter = getattr(self.broker, "bot_deals", None)
+        if callable(deals_getter):
+            try:
+                deals = deals_getter(self.clock())
+            except Exception as exc:
+                self.halt(
+                    "MT5 deal history unavailable; lifecycle cannot be reconciled: "
+                    f"{exc}",
+                )
+                return
+            records = self.journal.records()
+            known_deals = {
+                int(record["deal"])
+                for record in records
+                if record.get("event") == "BROKER_DEAL" and record.get("deal") is not None
+            }
+            known_closes = {
+                int(record["deal"])
+                for record in records
+                if record.get("event") == "CLOSED" and record.get("deal") is not None
+            }
+            for deal in deals:
+                if deal.ticket not in known_deals:
+                    self.journal.append(
+                        "BROKER_DEAL",
+                        deal=deal.ticket,
+                        position=deal.position_id,
+                        order=deal.order_ticket,
+                        symbol=deal.symbol,
+                        entry=deal.entry,
+                        type=deal.deal_type,
+                        volume=str(deal.volume),
+                        profit=str(deal.profit),
+                        commission=str(deal.commission),
+                        swap=str(deal.swap),
+                        fee=str(deal.fee),
+                        net=str(deal.net),
+                    )
+                if deal.entry in (1, 2, 3) and deal.ticket not in known_closes:
+                    self.journal.append(
+                        "CLOSED",
+                        deal=deal.ticket,
+                        position=deal.position_id,
+                        symbol=deal.symbol,
+                        profit=str(deal.net),
+                    )
+                    self._tell(f"CLOSED {deal.symbol}: {deal.net}")
+            return
+
         known = {r.get("deal") for r in self.journal.records() if r["event"] == "CLOSED"}
         try:
             deals = self.broker.closed_deals(self.clock())
