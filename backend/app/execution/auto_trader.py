@@ -183,10 +183,10 @@ class AutoTrader:
                         f"FAILED TO CLOSE {position.symbol} position {position.ticket}: "
                         f"{failure}before the weekend; check MT5 immediately"
                     )
-        if self._stopped():
-            return [f"stopped: delete {self.stop_file} to resume"]
         if not market_is_open_for_entries(self.clock()):
             return ["weekend window: no new trades"]
+        if self._stopped():
+            return [f"stopped: delete {self.stop_file} to resume"]
         clock_problem = self._clock_problem()
         if clock_problem:
             return [clock_problem]
