@@ -274,6 +274,23 @@ def test_flattens_bot_positions_before_weekend(tmp_path):
     assert [p.ticket for p in broker.closed] == [3] and broker.orders == []
 
 
+
+def test_emergency_stop_still_allows_weekend_risk_close(tmp_path):
+    friday = datetime(2026, 12, 11, 21, tzinfo=UTC)
+    broker = FakeBroker()
+    position = NS(ticket=12, symbol="EURUSD", magic=MAGIC)
+    broker.bot_positions = lambda: [position]
+    (tmp_path / "STOP").write_text("operator emergency stop")
+    bot = trader(tmp_path, broker)
+    bot.clock = lambda: friday
+
+    output = bot.run_cycle()
+
+    assert broker.closed == [position]
+    assert broker.orders == []
+    assert output == ["weekend window: no new trades"]
+
+
 def test_wrong_clock_offset_blocks_trading(tmp_path):
     broker = FakeBroker()
     broker.offset = timedelta(0)
