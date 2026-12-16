@@ -242,6 +242,10 @@ class MT5DemoBroker:
                         issues.append(
                             f"reversal deal {deal.ticket} does not oppose an existing position"
                         )
+                    if volume <= abs(signed_volume):
+                        issues.append(
+                            f"reversal deal {deal.ticket} does not exceed the existing position"
+                        )
                     close_volume = min(abs(signed_volume), volume)
                     closed += close_volume
                     opened += max(Decimal("0"), volume - close_volume)
