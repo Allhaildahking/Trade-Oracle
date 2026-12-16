@@ -74,7 +74,7 @@ class FakeBroker:
 
     def place_market_order(self, **order):
         self.orders.append(order)
-        return NS(\n            status=self.status, detail="d", ticket=1,\n            protection_verified=True, position_ticket=1,\n        )
+        return NS(status=self.status, detail="d", ticket=1, protection_verified=True, position_ticket=1)
 
 
 def trader(tmp_path, broker, found=None, *, send=True):
