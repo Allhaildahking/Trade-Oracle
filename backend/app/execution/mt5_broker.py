@@ -544,19 +544,35 @@ class MT5DemoBroker:
         return [p for p in positions if p.magic == MAGIC and (not p.sl or not p.tp)]
 
     def close_position(self, position: Any) -> bool:
+        """Close only a currently open, positively identified Trade Oracle position."""
         if not self.get_account_snapshot().is_demo:
             return False
-        tick = self.mt5.symbol_info_tick(position.symbol)
+        ticket = int(getattr(position, "ticket", 0) or 0)
+        if ticket <= 0 or getattr(position, "magic", None) != MAGIC:
+            return False
+        live_positions = self.mt5.positions_get(ticket=ticket)
+        if live_positions is None:
+            return False
+        matches = [
+            item for item in live_positions
+            if int(getattr(item, "ticket", 0) or 0) == ticket
+            and getattr(item, "magic", None) == MAGIC
+            and getattr(item, "symbol", None) == getattr(position, "symbol", None)
+        ]
+        if len(matches) != 1:
+            return False
+        live = matches[0]
+        tick = self.mt5.symbol_info_tick(live.symbol)
         if tick is None:
             return False
-        is_buy = position.type == self.mt5.ORDER_TYPE_BUY
+        is_buy = live.type == self.mt5.ORDER_TYPE_BUY
         result = self.mt5.order_send(
             {
                 "action": self.mt5.TRADE_ACTION_DEAL,
-                "symbol": position.symbol,
-                "volume": position.volume,
+                "symbol": live.symbol,
+                "volume": live.volume,
                 "type": self.mt5.ORDER_TYPE_SELL if is_buy else self.mt5.ORDER_TYPE_BUY,
-                "position": position.ticket,
+                "position": live.ticket,
                 "price": tick.bid if is_buy else tick.ask,
                 "deviation": 50,
                 "magic": MAGIC,

@@ -14,6 +14,7 @@ from app.analysis.scanner import DEFAULT_ACTIVE_INSTRUMENTS
 from app.analysis.trade import MIN_RISK_REWARD
 from app.execution.execution_guard import ExecutionPolicy, approve_execution
 from app.execution.journal import Journal
+from app.execution.mt5_broker import MAGIC
 from app.models.oracle import OracleAnalysis
 
 MAX_BREAK_AGE = timedelta(minutes=10)
@@ -343,9 +344,15 @@ class AutoTrader:
             self.halt(f"cannot verify broker-side SL/TP for open positions: {exc}")
             return
         for position in positions:
+            if getattr(position, "magic", None) != MAGIC:
+                self.halt(
+                    f"refusing to manage position {getattr(position, 'ticket', 'unknown')}: "
+                    "it is not positively identified as a Trade Oracle position"
+                )
+                continue
             closed = self.broker.close_position(position)
             self.halt(
-                f"position {position.ticket} had no stop loss or target; "
+                f"Trade Oracle position {position.ticket} had no stop loss or target; "
                 + ("it was closed" if closed else "CLOSE IT BY HAND NOW")
             )
 
