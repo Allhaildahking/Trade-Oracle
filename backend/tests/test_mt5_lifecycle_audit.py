@@ -1,6 +1,5 @@
 from decimal import Decimal
 import json
-from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
@@ -56,14 +55,14 @@ def test_journal_reader_does_not_create_missing_directory(tmp_path):
 def test_journal_reader_tolerates_only_a_torn_final_line(tmp_path):
     path = tmp_path / "journal.jsonl"
     path.write_text(
-        json.dumps({"event": "INTENT"}) + "\\n" + '{"event":',
+        json.dumps({"event": "INTENT"}) + "\n" + '{"event":',
         encoding="utf-8",
     )
 
     assert read_journal(path) == [{"event": "INTENT"}]
 
     path.write_text(
-        '{"event":\\n' + json.dumps({"event": "FILLED"}),
+        '{"event":' + "\n" + json.dumps({"event": "FILLED"}),
         encoding="utf-8",
     )
     with pytest.raises(json.JSONDecodeError):
