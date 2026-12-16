@@ -191,7 +191,7 @@ class FakeMT5:
 @pytest.mark.parametrize(
     ("trade_mode", "retcode", "status", "sends"),
     [(0, 10009, "FILLED", 1), (2, 10009, "REJECTED", 0), (1, 10009, "REJECTED", 0),
-     (0, 10006, "REJECTED", 1), (0, 10012, "UNKNOWN", 1)],
+     (0, 10006, "REJECTED", 1), (0, 10010, "PARTIAL", 1), (0, 10012, "UNKNOWN", 1)],
 )
 def test_broker_only_sends_on_demo(trade_mode, retcode, status, sends):
     mt5 = FakeMT5(trade_mode, retcode)
