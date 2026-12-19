@@ -42,6 +42,14 @@ def initialize_database() -> None:
         CREATE TABLE IF NOT EXISTS backtest_runs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,engine TEXT NOT NULL,config_json TEXT NOT NULL,result_json TEXT,status TEXT NOT NULL,created_at TEXT NOT NULL,completed_at TEXT);
         CREATE TABLE IF NOT EXISTS journal_entries(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,entry_json TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS paper_accounts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,currency TEXT NOT NULL,starting_balance TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS paper_orders(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          account_id TEXT NOT NULL REFERENCES paper_accounts(id) ON DELETE CASCADE,
+          symbol TEXT NOT NULL,side TEXT NOT NULL,quantity TEXT NOT NULL,multiplier TEXT NOT NULL,
+          entry_price TEXT NOT NULL,stop_loss TEXT NOT NULL,take_profit TEXT NOT NULL,
+          exit_price TEXT,realized_pnl TEXT,status TEXT NOT NULL,opened_at TEXT NOT NULL,closed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS paper_orders_account_idx ON paper_orders(account_id,status);
         CREATE TABLE IF NOT EXISTS portfolio_snapshots(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,snapshot_json TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS options_snapshots(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,snapshot_json TEXT NOT NULL,created_at TEXT NOT NULL);
         """)
