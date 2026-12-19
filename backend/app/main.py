@@ -134,6 +134,7 @@ def paper_accounts(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
 @app.post("/api/v1/paper/accounts",status_code=201)
 def create_paper_account(body:PaperAccountInput,user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
     uid=str(uuid.uuid4()); ts=now(); currency=body.currency.upper()
+    if currency != "USD": raise HTTPException(422,"Paper risk checks currently support USD accounts only; FX conversion is not configured.")
     with connect() as db: db.execute("INSERT INTO paper_accounts VALUES(?,?,?,?,?,?)",(uid,user["id"],body.name,currency,body.starting_balance,ts))
     return {"id":uid,"name":body.name,"currency":currency,"starting_balance":body.starting_balance,"created_at":ts}
 def save_snapshot(table:str,data:dict[str,Any],user:dict[str,str])->dict[str,Any]:
