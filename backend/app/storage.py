@@ -46,6 +46,7 @@ def initialize_database() -> None:
           created_at TEXT NOT NULL,started_at TEXT,completed_at TEXT
         );
         CREATE INDEX IF NOT EXISTS vibe_jobs_user_idx ON vibe_research_jobs(user_id,created_at);
+        CREATE UNIQUE INDEX IF NOT EXISTS vibe_jobs_single_active ON vibe_research_jobs(kind) WHERE status IN ('queued','running');
         CREATE TABLE IF NOT EXISTS backtest_runs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,engine TEXT NOT NULL,config_json TEXT NOT NULL,result_json TEXT,status TEXT NOT NULL,created_at TEXT NOT NULL,completed_at TEXT);
         CREATE TABLE IF NOT EXISTS journal_entries(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,entry_json TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS paper_accounts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,currency TEXT NOT NULL,starting_balance TEXT NOT NULL,created_at TEXT NOT NULL);
