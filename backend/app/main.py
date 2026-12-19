@@ -23,6 +23,7 @@ app=FastAPI(title="Trade Oracle",version="0.2.0",docs_url="/api/docs")
 app.include_router(backtesting_router)
 app.include_router(agents_router)
 app.include_router(analytics_router)
+app.include_router(paper_router)
 FRONTEND=Path(__file__).resolve().parents[2]/"frontend"
 def now()->str: return datetime.now(UTC).isoformat()
 class Credentials(BaseModel):
@@ -80,7 +81,7 @@ def modules(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
       {"id":"backtesting","status":"available","name":"Backtesting"},
       {"id":"research","status":"available" if vibe.installed and vibe.enabled else "not_configured","name":"Quant research"},
       {"id":"agents","status":"available" if settings.groq_api_key else "not_configured","name":"Specialist agents"},
-      {"id":"paper","status":"storage_ready_simulator_pending","name":"Paper trading"},
+      {"id":"paper","status":"available","name":"Paper trading"},
       {"id":"portfolio","status":"available","name":"Portfolio"},
       {"id":"options","status":"available","name":"Options analytics"}],"vibe_trading":vibe.as_dict()}
 @app.get("/api/v1/research/projects")
