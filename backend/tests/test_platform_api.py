@@ -90,3 +90,32 @@ def test_portfolio_and_options_analytics_are_saved_per_user(tmp_path, monkeypatc
         assert 10.0 < option.json()["result"]["theoretical_price"] < 11.0
         assert option.json()["result"]["gamma"] > 0
         assert len(client.get("/api/v1/options/snapshots", headers=headers).json()["items"]) == 1
+
+
+def test_paper_orders_enforce_risk_and_record_realized_pnl(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as client:
+        login = client.post("/api/v1/auth/register", json={
+            "email": "paper@example.com", "password": "correct-horse-123"
+        })
+        headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+        account = client.post("/api/v1/paper/accounts", headers=headers, json={
+            "name": "Practice", "currency": "USD", "starting_balance": "10000"
+        })
+        account_id = account.json()["id"]
+        rejected = client.post("/api/v1/paper/orders", headers=headers, json={
+            "account_id": account_id, "symbol": "XAUUSD", "side": "BUY",
+            "quantity": "101", "multiplier": "1", "entry_price": "100",
+            "stop_loss": "99", "take_profit": "102"
+        })
+        assert rejected.status_code == 422
+        opened = client.post("/api/v1/paper/orders", headers=headers, json={
+            "account_id": account_id, "symbol": "XAUUSD", "side": "BUY",
+            "quantity": "50", "multiplier": "1", "entry_price": "100",
+            "stop_loss": "99", "take_profit": "102"
+        })
+        assert opened.status_code == 201
+        closed = client.post("/api/v1/paper/orders/" + opened.json()["id"] + "/close",
+            headers=headers, json={"exit_price": "102"})
+        assert closed.status_code == 200
+        assert closed.json()["realized_pnl"] == "100"
