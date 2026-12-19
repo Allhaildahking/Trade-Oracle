@@ -143,6 +143,24 @@ $("alphaBenchForm").addEventListener("submit",async e=>{
  }catch(err){notify(err.message)}
  finally{button.disabled=false;button.textContent="Start strict benchmark"}
 });
+$("marketDataForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Fetching market data…";
+ try{
+  const payload={
+   market:$("marketType").value,
+   symbols:$("marketSymbols").value.split(",").map(x=>x.trim()).filter(Boolean),
+   start_date:$("marketStart").value,
+   end_date:$("marketEnd").value,
+   source:$("marketSource").value
+  };
+  const result=await api("/research/market-data",{method:"POST",body:JSON.stringify(payload)});
+  $("factorData").value=JSON.stringify(result.data,null,2);
+  $("marketDataStatus").innerHTML="<article class='workspace-item'><strong>"+escapeHtml(result.provider)+" · "+result.bar_count+" daily bars</strong><p>"+escapeHtml(Object.keys(result.data).join(", "))+"</p>"+(result.missing_symbols.length?"<small>Missing: "+escapeHtml(result.missing_symbols.join(", "))+"</small>":"")+"</article>";
+  notify("Market data loaded. Review it, then build the factor portfolio.");
+ }catch(err){notify(err.message);$("marketDataStatus").textContent=err.message}
+ finally{button.disabled=false;button.textContent="Fetch data into factor builder"}
+});
 $("factorPortfolioForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const button=e.target.querySelector("button");button.disabled=true;button.textContent="Building portfolio…";
