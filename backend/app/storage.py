@@ -1,0 +1,35 @@
+"""Persistent tenant-scoped SQLite workspace."""
+from __future__ import annotations
+import os, sqlite3
+from pathlib import Path
+
+def database_path() -> Path:
+    raw=os.getenv("TRADE_ORACLE_DATABASE","data/trade_oracle.sqlite3")
+    path=Path(raw).expanduser()
+    if not path.is_absolute(): path=Path.cwd()/path
+    path.parent.mkdir(parents=True,exist_ok=True)
+    return path
+
+def connect() -> sqlite3.Connection:
+    db=sqlite3.connect(database_path(),timeout=15)
+    db.row_factory=sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA busy_timeout=15000")
+    return db
+
+def initialize_database() -> None:
+    with connect() as db:
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
+        CREATE TABLE IF NOT EXISTS research_projects(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS projects_user_idx ON research_projects(user_id,updated_at);
+        CREATE TABLE IF NOT EXISTS research_artifacts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,project_id TEXT REFERENCES research_projects(id) ON DELETE SET NULL,kind TEXT NOT NULL,title TEXT NOT NULL,payload_json TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS backtest_runs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,engine TEXT NOT NULL,config_json TEXT NOT NULL,result_json TEXT,status TEXT NOT NULL,created_at TEXT NOT NULL,completed_at TEXT);
+        CREATE TABLE IF NOT EXISTS journal_entries(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,entry_json TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS paper_accounts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,currency TEXT NOT NULL,starting_balance TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS portfolio_snapshots(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,snapshot_json TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS options_snapshots(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,snapshot_json TEXT NOT NULL,created_at TEXT NOT NULL);
+        """)
