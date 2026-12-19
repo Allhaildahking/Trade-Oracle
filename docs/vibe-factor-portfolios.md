@@ -31,6 +31,25 @@ started manually. It installs the pinned upstream package and runs the same
 checks. Its market-data step can be disabled if outbound provider access is
 unavailable.
 
+## Fetch provider market data
+
+Authenticated endpoint:
+
+`POST /api/v1/research/market-data`
+
+The workspace can fetch daily OHLCV directly through Vibe-Trading's loader
+registry. Choose a supported market, symbols, date range and either
+`source=auto` (the upstream market-specific fallback chain) or an explicit
+provider. The API returns the selected provider name, missing symbols and a
+bounded JSON panel that can be passed straight into the factor-portfolio
+builder. It is limited to 20 symbols, ten years, 5,000 bars per symbol and
+50,000 bars per response. Only daily OHLCV is exposed in this first version.
+
+The free Yahoo Finance route is tested by the optional live-provider smoke
+check. Other providers may require provider credentials or a local terminal;
+configure those only as deployment secrets or in the dedicated Vibe runtime,
+never by pasting them into chat.
+
 ## Build a factor portfolio
 
 Authenticated endpoint:
