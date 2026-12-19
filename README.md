@@ -33,7 +33,7 @@ and MCP server are not exposed through this adapter. See
 
 ## Frontend
 
-The authenticated workspace is served by the FastAPI application. Start it with \`uvicorn app.main:app --app-dir backend\` after installing \`.[dev]\`. It includes account registration/login and persistent research, journal, paper-account and portfolio/options snapshot records. It does not submit broker orders. See [Platform API](docs/platform-api.md).
+The authenticated workspace is served by the FastAPI application. Start it with \`uvicorn app.main:app --app-dir backend --env-file .env\` after installing \`.[dev]\`. It includes account registration/login and persistent research, journal, paper-account and portfolio/options snapshot records. It does not submit broker orders. See [Platform API](docs/platform-api.md).
 
 ## Analysis pipeline
 
