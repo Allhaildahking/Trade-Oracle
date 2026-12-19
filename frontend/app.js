@@ -105,6 +105,15 @@ $("paperOrders").addEventListener("click",async e=>{
  const id=button.dataset.closeOrder;const price=$("exit-"+id).value;
  try{const result=await api("/paper/orders/"+encodeURIComponent(id)+"/close",{method:"POST",body:JSON.stringify({exit_price:price})});notify("Paper trade closed. P&L "+result.realized_pnl);loadPaperOrders();loadPaper()}catch(err){notify(err.message)}
 });
+
+$("alphaZooBtn").addEventListener("click",async()=>{
+ const button=$("alphaZooBtn");button.disabled=true;button.textContent="Loading…";
+ try{
+  const result=await api("/research/command",{method:"POST",body:JSON.stringify({data:{arguments:["alpha","list"]}})});
+  $("alphaZooOutput").textContent=result.stdout||result.stderr||"No alpha records returned.";
+ }catch(err){$("alphaZooOutput").textContent=err.message}
+ finally{button.disabled=false;button.textContent="Load Alpha Zoo"}
+});
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
 })();
