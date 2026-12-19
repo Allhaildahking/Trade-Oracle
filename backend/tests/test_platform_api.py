@@ -219,3 +219,16 @@ def test_sessions_and_research_survive_api_restart(tmp_path, monkeypatch):
         assert second.get("/api/v1/auth/me", headers=headers).status_code == 200
         projects = second.get("/api/v1/research/projects", headers=headers).json()["items"]
         assert [item["name"] for item in projects] == ["Persistent project"]
+
+
+def test_unified_frontend_is_served_by_api(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as client:
+        page = client.get("/")
+        script = client.get("/assets/app.js")
+        stylesheet = client.get("/assets/styles.css")
+        assert page.status_code == 200
+        assert "TRADE ORACLE" in page.text
+        assert script.status_code == 200
+        assert "api/v1" in script.text
+        assert stylesheet.status_code == 200
