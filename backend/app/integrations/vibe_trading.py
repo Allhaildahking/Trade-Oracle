@@ -7,13 +7,13 @@ granting access to its agent orchestration or broker execution surfaces.
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import PackageNotFoundError, version
+import os
 from pathlib import Path
-from typing import Sequence
+import shutil
+import subprocess
 
 PACKAGE_NAME = "vibe-trading-ai"
 EXECUTABLE_NAME = "vibe-trading"
