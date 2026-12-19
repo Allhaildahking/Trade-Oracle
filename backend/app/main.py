@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from app.agents.api import router as agents_router
 from app.backtesting.api import router as backtesting_router
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
@@ -19,6 +20,7 @@ from app.storage import connect,initialize_database
 
 app=FastAPI(title="Trade Oracle",version="0.2.0",docs_url="/api/docs")
 app.include_router(backtesting_router)
+app.include_router(agents_router)
 FRONTEND=Path(__file__).resolve().parents[2]/"frontend"
 def now()->str: return datetime.now(UTC).isoformat()
 class Credentials(BaseModel):
@@ -75,7 +77,7 @@ def modules(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
       {"id":"oracle","status":"available","name":"Oracle analysis"},
       {"id":"backtesting","status":"available","name":"Backtesting"},
       {"id":"research","status":"available" if vibe.installed and vibe.enabled else "not_configured","name":"Quant research"},
-      {"id":"agents","status":"restricted","name":"Specialist agents"},
+      {"id":"agents","status":"available" if settings.groq_api_key else "not_configured","name":"Specialist agents"},
       {"id":"paper","status":"storage_ready_simulator_pending","name":"Paper trading"},
       {"id":"portfolio","status":"storage_ready_analytics_pending","name":"Portfolio"},
       {"id":"options","status":"storage_ready_pricing_pending","name":"Options analytics"}],"vibe_trading":vibe.as_dict()}
