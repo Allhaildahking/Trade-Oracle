@@ -11,12 +11,14 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from app.backtesting.api import router as backtesting_router
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
 from app.integrations.vibe_trading import VibeTradingCommandError,VibeTradingUnavailable,inspect_runtime,run_research_command
 from app.storage import connect,initialize_database
 
 app=FastAPI(title="Trade Oracle",version="0.2.0",docs_url="/api/docs")
+app.include_router(backtesting_router)
 FRONTEND=Path(__file__).resolve().parents[2]/"frontend"
 def now()->str: return datetime.now(UTC).isoformat()
 class Credentials(BaseModel):
@@ -71,7 +73,7 @@ def modules(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
     vibe=inspect_runtime(enabled=settings.vibe_trading_enabled,home=settings.vibe_trading_home)
     return {"modules":[
       {"id":"oracle","status":"available","name":"Oracle analysis"},
-      {"id":"backtesting","status":"engine_available_api_pending","name":"Backtesting"},
+      {"id":"backtesting","status":"available","name":"Backtesting"},
       {"id":"research","status":"available" if vibe.installed and vibe.enabled else "not_configured","name":"Quant research"},
       {"id":"agents","status":"restricted","name":"Specialist agents"},
       {"id":"paper","status":"storage_ready_simulator_pending","name":"Paper trading"},
