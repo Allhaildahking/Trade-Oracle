@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.auth import authenticate
+from app.core.config import settings
 from app.storage import connect
 
 router = APIRouter(prefix="/api/v1/research/factor-portfolios", tags=["factor portfolios"])
@@ -49,6 +50,8 @@ def build_factor_portfolio(
     user: dict[str, str] = Depends(authenticate),
 ) -> dict[str, Any]:
     """Score a cross-section with upstream Alpha Zoo factors and build target weights."""
+    if not settings.vibe_trading_enabled:
+        raise HTTPException(503, "Enable VIBE_TRADING_ENABLED to use Vibe-Trading factor strategies.")
     if len(set(body.factor_ids)) != len(body.factor_ids) or not all(
         _FACTOR_ID.fullmatch(item) for item in body.factor_ids
     ):
