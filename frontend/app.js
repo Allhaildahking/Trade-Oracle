@@ -30,7 +30,22 @@ $("projectForm").addEventListener("submit",async e=>{e.preventDefault();try{awai
 $("artifactForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/research/artifacts",{method:"POST",body:JSON.stringify({kind:$("artifactKind").value,title:$("artifactTitle").value,payload:{notes:$("artifactPayload").value}})});e.target.reset();await loadWorkspace();notify("Research saved.")}catch(err){notify(err.message)}});
 async function loadList(path,target,mapper){try{const data=await api(path);$(target).innerHTML=data.items.map(mapper).join("")||"<p class='empty'>Nothing saved yet.</p>"}catch(err){notify(err.message)}}
 $("paperForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/paper/accounts",{method:"POST",body:JSON.stringify({name:$("paperName").value,currency:$("paperCurrency").value,starting_balance:$("paperBalance").value})});e.target.reset();loadPaper();notify("Paper account created.")}catch(err){notify(err.message)}});
-function loadPaper(){loadList("/paper/accounts","paperList",x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><span>"+escapeHtml(x.currency)+" "+escapeHtml(x.starting_balance)+"</span></article>")}
+async function loadPaper(){
+ try{
+  const d=await api("/paper/accounts");
+  $("paperList").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><span>"+escapeHtml(x.currency)+" "+escapeHtml(x.starting_balance)+"</span></article>").join("")||"<p class='empty'>No paper accounts.</p>";
+  const selected=$("paperAccount").value;
+  $("paperAccount").innerHTML="<option value=''>Choose account</option>"+d.items.map(x=>"<option value='"+escapeHtml(x.id)+"'>"+escapeHtml(x.name)+" · "+escapeHtml(x.currency)+"</option>").join("");
+  if(d.items.some(x=>x.id===selected))$("paperAccount").value=selected;
+  loadPaperOrders();
+ }catch(err){notify(err.message)}
+}
+async function loadPaperOrders(){
+ try{
+  const d=await api("/paper/orders");
+  $("paperOrders").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.symbol)+" "+escapeHtml(x.side)+" · "+escapeHtml(x.status)+"</strong><p>Qty "+escapeHtml(x.quantity)+" · Entry "+escapeHtml(x.entry_price)+" · SL "+escapeHtml(x.stop_loss)+" · TP "+escapeHtml(x.take_profit)+"</p>"+(x.status==="OPEN"?"<div class='inline-form'><input id='exit-"+escapeHtml(x.id)+"' type='number' min='0.0001' step='any' placeholder='Manual exit price'><button class='button subtle' data-close-order='"+escapeHtml(x.id)+"'>Close position</button></div>":"<small>Exit "+escapeHtml(x.exit_price)+" · P&amp;L "+escapeHtml(x.realized_pnl)+"</small>")+"</article>").join("")||"<p class='empty'>No paper orders.</p>";
+ }catch(err){notify(err.message)}
+}
 $("journalForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/journal",{method:"POST",body:JSON.stringify({data:{title:$("journalTitle").value,note:$("journalNote").value}})});e.target.reset();loadJournal();notify("Journal entry saved.")}catch(err){notify(err.message)}});
 function loadJournal(){loadList("/journal","journalList",x=>"<article class='workspace-item'><strong>"+escapeHtml(x.entry.title||"Journal entry")+"</strong><p>"+escapeHtml(x.entry.note||"")+"</p><small>"+new Date(x.created_at).toLocaleString()+"</small></article>")}
 async function saveSnapshot(path,input,target,listPath){
@@ -73,6 +88,22 @@ $("agentForm").addEventListener("submit",async e=>{
   notify("Research report saved.");
  }catch(err){notify(err instanceof SyntaxError?"Agent context must be valid JSON.":err.message)}
  finally{button.disabled=false;button.textContent="Run research specialist"}
+});
+
+$("paperOrderForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ try{
+  const payload={account_id:$("paperAccount").value,symbol:$("paperSymbol").value,side:$("paperSide").value,quantity:$("paperQuantity").value,multiplier:$("paperMultiplier").value,entry_price:$("paperEntry").value,stop_loss:$("paperStop").value,take_profit:$("paperTarget").value};
+  const result=await api("/paper/orders",{method:"POST",body:JSON.stringify(payload)});
+  notify("Paper position opened. Risk "+result.risk_percent+"%.");
+  $("paperSymbol").value="";$("paperQuantity").value="";$("paperEntry").value="";$("paperStop").value="";$("paperTarget").value="";
+  loadPaperOrders();
+ }catch(err){notify(err.message)}
+});
+$("paperOrders").addEventListener("click",async e=>{
+ const button=e.target.closest("[data-close-order]");if(!button)return;
+ const id=button.dataset.closeOrder;const price=$("exit-"+id).value;
+ try{const result=await api("/paper/orders/"+encodeURIComponent(id)+"/close",{method:"POST",body:JSON.stringify({exit_price:price})});notify("Paper trade closed. P&L "+result.realized_pnl);loadPaperOrders();loadPaper()}catch(err){notify(err.message)}
 });
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
