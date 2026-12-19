@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from datetime import datetime
 
 PACKAGE_NAME = "vibe-trading-ai"
 EXECUTABLE_NAME = "vibe-trading"
@@ -260,8 +261,25 @@ def build_alpha_bench_command(
         raise VibeTradingCommandError("Unsupported Alpha Zoo.")
     if universe not in BENCH_UNIVERSES:
         raise VibeTradingCommandError("Unsupported cross-sectional benchmark universe.")
-    if not re.fullmatch(r"(?:20[0-2][0-9]-20[0-2][0-9]|20[0-2][0-9]-20[0-2][0-9]-[0-1][0-9]-[0-3][0-9]/20[0-2][0-9]-[0-2][0-9]-[0-3][0-9])", period):
-        raise VibeTradingCommandError("Period must be YYYY-YYYY or YYYY-MM-DD/YYYY-MM-DD.")
+    year_range = re.fullmatch(r"(\d{4})-(\d{4})", period)
+    date_range = re.fullmatch(r"(\d{4}-\d{2}-\d{2})/(\d{4}-\d{2}-\d{2})", period)
+    try:
+        if year_range:
+            start_year, end_year = (int(value) for value in year_range.groups())
+            valid_period = 1990 <= start_year <= end_year <= 2099
+        elif date_range:
+            start_date, end_date = (
+                datetime.strptime(value, "%Y-%m-%d") for value in date_range.groups()
+            )
+            valid_period = start_date <= end_date
+        else:
+            valid_period = False
+    except ValueError:
+        valid_period = False
+    if not valid_period:
+        raise VibeTradingCommandError(
+            "Period must be a valid ordered YYYY-YYYY or YYYY-MM-DD/YYYY-MM-DD range."
+        )
     if not 1 <= top <= 50 or not 1 <= horizon <= 252 or not 1 <= random_seeds <= 10:
         raise VibeTradingCommandError("Benchmark limits are outside the permitted range.")
     binary = executable or shutil.which(EXECUTABLE_NAME)
