@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+import pytest
+
+from app.integrations.vibe_trading import (
+    VibeTradingCommandError,
+    VibeTradingUnavailable,
+    build_research_command,
+    run_research_command,
+)
+
+
+def test_research_command_uses_explicit_executable() -> None:
+    assert build_research_command(
+        ["alpha", "list"], executable="/usr/bin/vibe-trading"
+    ) == ["/usr/bin/vibe-trading", "alpha", "list"]
+
+
+@pytest.mark.parametrize("command", ["trade", "live", "serve", "mcp", "shell", "python"])
+def test_broker_and_server_surfaces_are_not_exposed(command: str) -> None:
+    with pytest.raises(VibeTradingCommandError):
+        build_research_command([command], executable="/usr/bin/vibe-trading")
+
+
+def test_empty_command_is_rejected() -> None:
+    with pytest.raises(VibeTradingCommandError):
+        build_research_command([], executable="/usr/bin/vibe-trading")
+
+
+def test_disabled_runtime_cannot_execute() -> None:
+    with pytest.raises(VibeTradingUnavailable, match="disabled"):
+        run_research_command(["alpha", "list"], enabled=False)
+
+
+def test_timeout_is_bounded() -> None:
+    with pytest.raises(ValueError, match="timeout"):
+        run_research_command(["alpha", "list"], enabled=True, timeout=601)
