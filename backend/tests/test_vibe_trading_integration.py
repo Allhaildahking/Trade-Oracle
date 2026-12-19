@@ -5,6 +5,7 @@ import pytest
 from app.integrations.vibe_trading import (
     VibeTradingCommandError,
     VibeTradingUnavailable,
+    _runtime_environment,
     build_research_command,
     run_research_command,
 )
@@ -37,3 +38,22 @@ def test_disabled_runtime_cannot_execute() -> None:
 def test_timeout_is_bounded() -> None:
     with pytest.raises(ValueError, match="timeout"):
         run_research_command(["alpha", "list"], enabled=True, timeout=601)
+
+
+
+def test_runtime_environment_does_not_inherit_application_secrets() -> None:
+    environment = _runtime_environment(
+        {
+            "PATH": "/usr/bin",
+            "HOME": "/tmp/research",
+            "GROQ_API_KEY": "must-not-leak",
+            "MT5_PASSWORD": "must-not-leak",
+            "AWS_SECRET_ACCESS_KEY": "must-not-leak",
+        },
+        home="/tmp/oracle-user",
+    )
+    assert environment == {
+        "PATH": "/usr/bin",
+        "HOME": "/tmp/research",
+        "VIBE_TRADING_HOME": "/tmp/oracle-user",
+    }
