@@ -37,6 +37,22 @@ async function saveSnapshot(path,input,target){try{const data=JSON.parse($(input
 function loadSnapshotList(path,target){loadList(path,target,x=>"<article class='workspace-item'><strong>"+new Date(x.created_at).toLocaleString()+"</strong><pre>"+escapeHtml(JSON.stringify(x.snapshot,null,2))+"</pre></article>")}
 $("portfolioForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/portfolio/snapshots","portfolioData","portfolioList")});
 $("optionsForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/options/snapshots","optionsData","optionsList")});
-async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
+
+$("backtestForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Running replay…";
+ try{
+  const data=JSON.parse($("backtestData").value);
+  const response=await api("/backtests",{method:"POST",body:JSON.stringify({data})});
+  const r=response.result;
+  $("backtestResult").innerHTML="<article class='workspace-item'><strong>Replay completed · "+escapeHtml(r.instrument)+"</strong><p>Trades: "+r.trade_count+" · Win rate: "+r.win_rate_percent+"% · Net return: "+r.net_return_percent+"% · Max drawdown: "+r.max_drawdown_percent+"% · Profit factor: "+(r.profit_factor??"—")+"</p><small>Run ID "+escapeHtml(response.id)+"</small></article>";
+  await loadBacktests();notify("Backtest completed and saved.");
+ }catch(err){notify(err instanceof SyntaxError?"Backtest input must be valid JSON.":err.message)}
+ finally{button.disabled=false;button.textContent="Run backtest"}
+});
+async function loadBacktests(){
+ try{const d=await api("/backtests");$("backtestHistory").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.engine)+" · "+escapeHtml(x.status)+"</strong><small>"+new Date(x.created_at).toLocaleString()+"</small></article>").join("")||"<p class='empty'>No backtest runs saved.</p>"}catch(err){notify(err.message)}
+}
+async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
 })();
