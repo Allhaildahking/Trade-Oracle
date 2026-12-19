@@ -15,11 +15,15 @@ from app.integrations.vibe_trading import (
     "arguments",
     [
         ["alpha", "list"],
+        ["alpha", "list", "--json", "--limit", "100"],
+        ["alpha", "show", "alpha101_001", "--brief"],
         ["alpha", "show", "momentum_12_1"],
         ["project", "list"],
         ["project", "search", "gold"],
+        ["project", "list", "--status", "active"],
         ["portfolio", "show"],
         ["portfolio", "history"],
+        ["portfolio", "history", "--limit", "200"],
         ["portfolio", "sources"],
     ],
 )
@@ -88,3 +92,18 @@ def test_runtime_environment_does_not_inherit_application_secrets() -> None:
         "HOME": "/tmp/research",
         "VIBE_TRADING_HOME": "/tmp/oracle-user",
     }
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["alpha", "list", "--out", "/tmp/manifest.json"],
+        ["alpha", "list", "--limit", "999999"],
+        ["alpha", "bench", "--zoo", "alpha101"],
+        ["project", "list", "--status", "all", "--delete"],
+        ["portfolio", "refresh"],
+        ["portfolio", "show", "--snapshot-id", "../../secret"],
+    ],
+)
+def test_unsafe_flags_and_paths_are_rejected(arguments: list[str]) -> None:
+    with pytest.raises(VibeTradingCommandError):
+        build_research_command(arguments, executable="/usr/bin/vibe-trading")
