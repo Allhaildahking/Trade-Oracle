@@ -143,6 +143,27 @@ $("alphaBenchForm").addEventListener("submit",async e=>{
  }catch(err){notify(err.message)}
  finally{button.disabled=false;button.textContent="Start strict benchmark"}
 });
+$("factorPortfolioForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Building portfolio…";
+ try{
+  const data=JSON.parse($("factorData").value);
+  const payload={
+   factor_ids:$("factorIds").value.split(",").map(x=>x.trim()).filter(Boolean),
+   data,
+   long_count:Number($("factorLongCount").value),
+   short_count:Number($("factorShortCount").value),
+   max_weight:Number($("factorMaxWeight").value),
+   optimizer:$("factorOptimizer").value,
+   standardize:true,
+   project_id:$("factorProjectId").value.trim()||null
+  };
+  const saved=await api("/research/factor-portfolios",{method:"POST",body:JSON.stringify(payload)});
+  $("factorPortfolioResult").innerHTML="<article class='workspace-item'><strong>Factor portfolio constructed · "+escapeHtml(saved.result.as_of)+"</strong><pre>"+escapeHtml(JSON.stringify(saved.result,null,2))+"</pre><small>Saved research artifact "+escapeHtml(saved.id)+" · Targets only; no orders placed.</small></article>";
+  await loadWorkspace();notify("Factor portfolio built and saved.");
+ }catch(err){notify(err instanceof SyntaxError?"Factor portfolio data must be valid JSON.":err.message)}
+ finally{button.disabled=false;button.textContent="Build factor portfolio"}
+});
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp()}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
 })();
