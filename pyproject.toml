@@ -21,6 +21,9 @@ dev = [
 mt5 = [
   "MetaTrader5>=5.0.6231; platform_system == 'Windows'",
 ]
+vibe-trading = [
+  "vibe-trading-ai==0.1.21",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
