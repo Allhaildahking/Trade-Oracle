@@ -17,7 +17,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-from datetime import datetime
 
 PACKAGE_NAME = "vibe-trading-ai"
 EXECUTABLE_NAME = "vibe-trading"
