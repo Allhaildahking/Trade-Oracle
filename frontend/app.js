@@ -136,6 +136,8 @@ async function loadAlphaBenchHistory(){
  try{
   const d=await api("/research/alpha-bench");
   $("alphaBenchHistory").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.config.zoo)+" · "+escapeHtml(x.status)+"</strong><small>"+new Date(x.created_at).toLocaleString()+"</small></article>").join("")||"<p class='empty'>No Alpha Zoo benchmark jobs.</p>";
+  const active=d.items.find(x=>x.status==="queued"||x.status==="running");
+  if(active)setTimeout(()=>pollAlphaBench(active.id),5000);
  }catch(err){notify(err.message)}
 }
 $("alphaBenchForm").addEventListener("submit",async e=>{
@@ -144,7 +146,7 @@ $("alphaBenchForm").addEventListener("submit",async e=>{
  try{
   const payload={zoo:$("benchZoo").value,universe:$("benchUniverse").value,period:$("benchPeriod").value,top:Number($("benchTop").value),horizon:1,strict:$("benchStrict").checked,random_seeds:5};
   const job=await api("/research/alpha-bench",{method:"POST",body:JSON.stringify(payload)});
-  notify("Alpha Zoo benchmark queued.");pollAlphaBench(job.id);loadAlphaBenchHistory();
+  notify("Alpha Zoo benchmark queued.");pollAlphaBench(job.id);
  }catch(err){notify(err.message)}
  finally{button.disabled=false;button.textContent="Start strict benchmark"}
 });
