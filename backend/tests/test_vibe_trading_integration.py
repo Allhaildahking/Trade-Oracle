@@ -6,6 +6,7 @@ from app.integrations.vibe_trading import (
     VibeTradingCommandError,
     VibeTradingUnavailable,
     _runtime_environment,
+    build_alpha_bench_command,
     build_research_command,
     run_research_command,
 )
@@ -107,3 +108,38 @@ def test_runtime_environment_does_not_inherit_application_secrets() -> None:
 def test_unsafe_flags_and_paths_are_rejected(arguments: list[str]) -> None:
     with pytest.raises(VibeTradingCommandError):
         build_research_command(arguments, executable="/usr/bin/vibe-trading")
+
+def test_alpha_bench_command_is_bounded_and_strict_by_default() -> None:
+    command = build_alpha_bench_command(
+        zoo="alpha101", universe="csi300", period="2020-2025",
+        top=20, horizon=1, strict=True, random_seeds=5,
+        executable="/usr/bin/vibe-trading",
+    )
+    assert command == [
+        "/usr/bin/vibe-trading", "alpha", "bench", "--zoo", "alpha101",
+        "--universe", "csi300", "--period", "2020-2025", "--top", "20",
+        "--horizon", "1", "--strict", "--random-seeds", "5",
+    ]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"zoo": "unknown"},
+        {"universe": "btc-usdt"},
+        {"period": "2025-2020"},
+        {"period": "2025-02-30/2025-03-01"},
+        {"top": 500},
+        {"horizon": 999},
+        {"random_seeds": 50},
+    ],
+)
+def test_alpha_bench_rejects_unbounded_or_invalid_inputs(overrides: dict) -> None:
+    values = {
+        "zoo": "alpha101", "universe": "csi300", "period": "2020-2025",
+        "top": 20, "horizon": 1, "strict": True, "random_seeds": 5,
+        "executable": "/usr/bin/vibe-trading",
+    }
+    values.update(overrides)
+    with pytest.raises(VibeTradingCommandError):
+        build_alpha_bench_command(**values)
