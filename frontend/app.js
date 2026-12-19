@@ -84,7 +84,7 @@ $("agentForm").addEventListener("submit",async e=>{
   const context=JSON.parse($("agentContext").value);
   const role=$("agentRole").value;
   const result=await api("/agents/"+encodeURIComponent(role)+"/run",{method:"POST",body:JSON.stringify({context})});
-  $("agentResult").innerHTML="<article class='workspace-item'><strong>"+escapeHtml(role.replaceAll("_"," "))+"</strong><p>"+escapeHtml(result.report).replaceAll("\\n","<br>")+"</p><small>Saved to research · "+new Date(result.created_at).toLocaleString()+" · Advisory only</small></article>";
+  $("agentResult").innerHTML="<article class='workspace-item'><strong>"+escapeHtml(role.replaceAll("_"," "))+"</strong><p>"+escapeHtml(result.report).replaceAll("\n","<br>")+"</p><small>Saved to research · "+new Date(result.created_at).toLocaleString()+" · Advisory only</small></article>";
   notify("Research report saved.");
  }catch(err){notify(err instanceof SyntaxError?"Agent context must be valid JSON.":err.message)}
  finally{button.disabled=false;button.textContent="Run research specialist"}
