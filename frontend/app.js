@@ -13,7 +13,7 @@ async function api(path,options={}){
  return data;
 }
 function showAuth(){ $("authView").classList.remove("hidden");$("appView").classList.add("hidden"); }
-function showApp(){ $("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("userEmail").textContent=state.user.email;loadWorkspace();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList"); }
+function showApp(){ $("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("userEmail").textContent=state.user.email;loadWorkspace();loadPaper();loadJournal();loadBacktests();loadAlphaBenchHistory();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList"); }
 function setMode(mode){state.mode=mode;$("authTitle").textContent=mode==="login"?"Welcome back.":"Create your workspace.";$("authSubmit").textContent=mode==="login"?"Sign in":"Create account";$("authSwitch").textContent=mode==="login"?"Create an account":"I already have an account";$("authPassword").autocomplete=mode==="login"?"current-password":"new-password";$("authError").textContent="";}
 $("authSwitch").addEventListener("click",()=>setMode(state.mode==="login"?"register":"login"));
 $("authForm").addEventListener("submit",async e=>{e.preventDefault();$("authError").textContent="";try{const data=await api("/auth/"+state.mode,{method:"POST",body:JSON.stringify({email:$("authEmail").value,password:$("authPassword").value})});state.token=data.access_token;state.user=data.user;sessionStorage.setItem("oracle_token",state.token);showApp()}catch(err){$("authError").textContent=err.message}});
@@ -122,6 +122,31 @@ $("vibeProjectsBtn").addEventListener("click",async()=>{
   $("vibeProjectsOutput").textContent=result.stdout||result.stderr||"No Vibe-Trading projects returned.";
  }catch(err){$("vibeProjectsOutput").textContent=err.message}
  finally{button.disabled=false;button.textContent="Load projects"}
+});
+
+async function pollAlphaBench(id){
+ try{
+  const job=await api("/research/alpha-bench/"+encodeURIComponent(id));
+  $("alphaBenchResult").innerHTML="<article class='workspace-item'><strong>Alpha Zoo benchmark · "+escapeHtml(job.status)+"</strong><small>Job "+escapeHtml(job.id)+" · "+new Date(job.created_at).toLocaleString()+"</small><pre>"+escapeHtml(job.stdout||job.stderr||"Worker queued.").slice(-12000)+"</pre></article>";
+  if(job.status==="queued"||job.status==="running"){setTimeout(()=>pollAlphaBench(id),5000)}
+  else{loadAlphaBenchHistory();notify("Alpha Zoo benchmark "+job.status+".")}
+ }catch(err){$("alphaBenchResult").textContent=err.message}
+}
+async function loadAlphaBenchHistory(){
+ try{
+  const d=await api("/research/alpha-bench");
+  $("alphaBenchHistory").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.config.zoo)+" · "+escapeHtml(x.status)+"</strong><small>"+new Date(x.created_at).toLocaleString()+"</small></article>").join("")||"<p class='empty'>No Alpha Zoo benchmark jobs.</p>";
+ }catch(err){notify(err.message)}
+}
+$("alphaBenchForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Queueing…";
+ try{
+  const payload={zoo:$("benchZoo").value,universe:$("benchUniverse").value,period:$("benchPeriod").value,top:Number($("benchTop").value),horizon:1,strict:$("benchStrict").checked,random_seeds:5};
+  const job=await api("/research/alpha-bench",{method:"POST",body:JSON.stringify(payload)});
+  notify("Alpha Zoo benchmark queued.");pollAlphaBench(job.id);loadAlphaBenchHistory();
+ }catch(err){notify(err.message)}
+ finally{button.disabled=false;button.textContent="Start strict benchmark"}
 });
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp()}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
