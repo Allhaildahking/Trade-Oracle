@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
+import math
 from typing import Any, Literal
 import re
 
@@ -12,13 +13,6 @@ from app.auth import authenticate
 from app.core.config import settings
 
 router = APIRouter(prefix="/api/v1/research/market-data", tags=["quant research"])
-
-MARKETS = {"us_equity", "crypto", "forex", "hk_equity", "a_share", "india_equity", "kr_equity"}
-SOURCES = {
-    "yahoo", "yfinance", "sina", "eastmoney", "tencent", "baostock",
-    "akshare", "tushare", "binance", "okx", "ccxt", "pykrx",
-}
-
 
 class MarketDataRequest(BaseModel):
     market: Literal["us_equity", "crypto", "forex", "hk_equity", "a_share", "india_equity", "kr_equity"]
@@ -91,7 +85,7 @@ def fetch_market_data(
                     key: float(row[key])
                     for key in ("open", "high", "low", "close", "volume")
                 }
-                if not all(__import__("math").isfinite(value) for value in values.values()):
+                if not all(math.isfinite(value) for value in values.values()):
                     continue
                 stamp = timestamp.isoformat() if hasattr(timestamp, "isoformat") else str(timestamp)
                 records.append({"date": stamp, **values})
