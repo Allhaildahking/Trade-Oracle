@@ -44,13 +44,15 @@ backend/app/integrations/vibe_trading.py provides:
 - A bounded subprocess adapter with no shell invocation.
 - A sanitized child-process environment that does not inherit Oracle, broker,
   cloud, or model-provider secrets.
-- An allowlist for research, alpha, paper-trading, project, portfolio,
-  options, skills, and diagnostics commands.
-- Explicit exclusion of broker execution, the upstream API server, and MCP
-  server entrypoints.
+- A strict read-only CLI boundary for Alpha Zoo listing/details, research
+  project listing/details/search/export, and portfolio snapshot/history/change
+  reads.
+- Explicit exclusion of paper-account mutations, strategy creation/benchmark
+  execution, portfolio refresh/rebalance, broker execution, the upstream API
+  server, and MCP server entrypoints.
 
-This is the integration foundation, not a claim that every upstream screen or
-workflow is already exposed in the Trade Oracle UI. The remaining work is to
+This is a read-only integration foundation, not a claim that every upstream
+screen or workflow is already exposed in the Trade Oracle UI. The remaining work is to
 connect these capabilities to authenticated Trade Oracle application routes,
 persistent storage, and frontend screens, then run the upstream and Oracle
 test suites together.
