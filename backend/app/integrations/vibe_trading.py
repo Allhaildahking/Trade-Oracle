@@ -7,7 +7,7 @@ granting access to its agent orchestration or broker execution surfaces.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import PackageNotFoundError, version
 import os
@@ -22,6 +22,9 @@ ALLOWED_COMMANDS = frozenset(
 )
 MAX_TIMEOUT_SECONDS = 600
 MAX_OUTPUT_CHARS = 20_000
+SAFE_ENVIRONMENT_KEYS = frozenset(
+    {"PATH", "SYSTEMROOT", "WINDIR", "HOME", "USERPROFILE", "TMP", "TEMP", "LANG", "LC_ALL"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +99,22 @@ def build_research_command(
     return [binary, *parts]
 
 
+def _runtime_environment(
+    source: Mapping[str, str],
+    *,
+    home: str | None,
+) -> dict[str, str]:
+    """Pass only runtime essentials; never inherit broker or provider secrets."""
+    environment = {
+        key: value
+        for key, value in source.items()
+        if key in SAFE_ENVIRONMENT_KEYS
+    }
+    if home:
+        environment["VIBE_TRADING_HOME"] = home
+    return environment
+
+
 def run_research_command(
     arguments: Sequence[str],
     *,
@@ -124,9 +143,7 @@ def run_research_command(
     if working_directory is not None and not working_directory.is_dir():
         raise VibeTradingUnavailable("VIBE_TRADING_HOME must point to an existing directory.")
 
-    environment = os.environ.copy()
-    if status.home:
-        environment["VIBE_TRADING_HOME"] = status.home
+    environment = _runtime_environment(os.environ, home=status.home)
 
     try:
         completed = subprocess.run(
