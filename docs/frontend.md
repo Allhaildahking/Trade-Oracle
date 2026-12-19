@@ -10,7 +10,7 @@ Install the runtime and start the API from the repository root:
 
 ```bash
 python -m pip install -e ".[dev]"
-uvicorn app.main:app --app-dir backend --reload
+uvicorn app.main:app --app-dir backend --env-file .env --reload
 ```
 
 Open `http://127.0.0.1:8000/`. Create an account using a password of at least
