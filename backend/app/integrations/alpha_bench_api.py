@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC,datetime
 from typing import Any
@@ -72,6 +73,10 @@ def create_job(body:AlphaBenchRequest,user:dict[str,str]=Depends(authenticate))-
         raise HTTPException(503,"Install the optional .[vibe-trading] runtime before running Alpha Zoo benchmarks.")
     if not runtime.home:
         raise HTTPException(503,"Set VIBE_TRADING_HOME to a dedicated directory outside the Trade Oracle repository.")
+    home = Path(runtime.home).resolve()
+    oracle_root = Path(__file__).resolve().parents[3]
+    if not home.is_dir() or home.is_relative_to(oracle_root):
+        raise HTTPException(503,"VIBE_TRADING_HOME must be an existing directory outside the Trade Oracle repository.")
     config=body.model_dump()
     try:
         build_alpha_bench_command(**config,executable=runtime.executable)
