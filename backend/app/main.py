@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.agents.api import router as agents_router
 from app.analytics.api import router as analytics_router
 from app.backtesting.api import router as backtesting_router
+from app.paper.api import router as paper_router
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
 from app.integrations.vibe_trading import VibeTradingCommandError,VibeTradingUnavailable,inspect_runtime,run_research_command
