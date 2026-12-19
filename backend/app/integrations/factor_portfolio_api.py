@@ -28,6 +28,7 @@ class FactorPortfolioRequest(BaseModel):
     short_count: int = Field(default=0, ge=0, le=50)
     max_weight: float = Field(default=0.10, gt=0, le=1)
     standardize: bool = True
+    optimizer: str = Field(default="equal_volatility", pattern=r"^(equal_volatility|none)$")
     project_id: str | None = None
 
 
@@ -118,18 +119,48 @@ def build_factor_portfolio(
     latest = scores.loc[latest_date].dropna().sort_values(ascending=False)
     if len(latest) < body.long_count + body.short_count:
         raise HTTPException(422, "Not enough valid factor scores on the latest date.")
+    position_panel = pd.DataFrame(0.0, index=scores.index, columns=scores.columns)
+    rank_high = scores.rank(axis=1, method="first", ascending=False, na_option="bottom")
+    rank_low = scores.rank(axis=1, method="first", ascending=True, na_option="bottom")
+    valid = scores.notna()
+    position_panel = position_panel.mask((rank_high <= body.long_count) & valid, 1.0)
+    if body.short_count:
+        short_mask = (rank_low <= body.short_count) & valid & ~position_panel.gt(0)
+        position_panel = position_panel.mask(short_mask, -1.0)
+
     long_names = list(latest.head(body.long_count).index)
     short_names = list(latest.tail(body.short_count).index) if body.short_count else []
     long_budget = 0.5 if short_names else 1.0
     short_budget = 0.5 if short_names else 0.0
-    weights: dict[str, float] = {}
-    for names, budget, sign in ((long_names, long_budget, 1.0), (short_names, short_budget, -1.0)):
-        if not names:
-            continue
-        per_name = min(body.max_weight, budget / len(names))
-        for symbol in names:
-            weights[symbol] = sign * per_name
+    long_positions = position_panel.clip(lower=0.0)
+    short_positions = position_panel.clip(upper=0.0)
+    if body.optimizer == "equal_volatility":
+        try:
+            from backtest.optimizers.equal_volatility import EqualVolatilityOptimizer
+        except ImportError as exc:
+            raise HTTPException(503, "The installed Vibe-Trading package is missing its portfolio optimizer.") from exc
+        lookback = min(60, len(scores.index) - 1)
+        long_positions = EqualVolatilityOptimizer(lookback=lookback).optimize(
+            panel["close"].pct_change(), long_positions, scores.index
+        )
+        if body.short_count:
+            short_positions = EqualVolatilityOptimizer(lookback=lookback).optimize(
+                panel["close"].pct_change(), short_positions, scores.index
+            )
 
+    def _side_weights(row: pd.Series, budget: float) -> dict[str, float]:
+        active = row[row.abs() > 1e-12]
+        total = float(active.abs().sum())
+        if total <= 0:
+            return {}
+        return {
+            str(symbol): math.copysign(min(body.max_weight, budget * float(value) / total), float(value))
+            for symbol, value in active.items()
+        }
+
+    weights = _side_weights(long_positions.loc[latest_date], long_budget)
+    if short_names:
+        weights.update(_side_weights(short_positions.loc[latest_date], short_budget))
     gross = sum(abs(value) for value in weights.values())
     net = sum(weights.values())
     result = {
@@ -145,7 +176,8 @@ def build_factor_portfolio(
         "long_count": len(long_names),
         "short_count": len(short_names),
         "max_weight": body.max_weight,
-        "method": "cross-sectional Alpha Zoo composite; equal-weight capped top/bottom selection",
+        "method": "cross-sectional Alpha Zoo composite; capped long/short selection",
+        "optimizer": body.optimizer,
         "validation": {
             "point_in_time_fundamentals": "only available if supplied factor inputs are point-in-time safe",
             "transaction_costs": "not included",
