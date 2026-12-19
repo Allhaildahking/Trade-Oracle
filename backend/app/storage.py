@@ -5,7 +5,7 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from collections.abc import Iterator
 
 def database_path() -> Path:
     raw=os.getenv("TRADE_ORACLE_DATABASE","data/trade_oracle.sqlite3")
