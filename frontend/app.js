@@ -13,7 +13,7 @@ async function api(path,options={}){
  return data;
 }
 function showAuth(){ $("authView").classList.remove("hidden");$("appView").classList.add("hidden"); }
-function showApp(){ $("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("userEmail").textContent=state.user.email;loadWorkspace(); }
+function showApp(){ $("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("userEmail").textContent=state.user.email;loadWorkspace();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList"); }
 function setMode(mode){state.mode=mode;$("authTitle").textContent=mode==="login"?"Welcome back.":"Create your workspace.";$("authSubmit").textContent=mode==="login"?"Sign in":"Create account";$("authSwitch").textContent=mode==="login"?"Create an account":"I already have an account";$("authPassword").autocomplete=mode==="login"?"current-password":"new-password";$("authError").textContent="";}
 $("authSwitch").addEventListener("click",()=>setMode(state.mode==="login"?"register":"login"));
 $("authForm").addEventListener("submit",async e=>{e.preventDefault();$("authError").textContent="";try{const data=await api("/auth/"+state.mode,{method:"POST",body:JSON.stringify({email:$("authEmail").value,password:$("authPassword").value})});state.token=data.access_token;state.user=data.user;sessionStorage.setItem("oracle_token",state.token);showApp()}catch(err){$("authError").textContent=err.message}});
@@ -114,6 +114,6 @@ $("alphaZooBtn").addEventListener("click",async()=>{
  }catch(err){$("alphaZooOutput").textContent=err.message}
  finally{button.disabled=false;button.textContent="Load Alpha Zoo"}
 });
-async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
+async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp()}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
 })();
