@@ -15,7 +15,7 @@ python -m pip install -e ".[dev,vibe-trading]"
 ```
 
 Set `VIBE_TRADING_ENABLED=true` and optionally set `VIBE_TRADING_HOME` to an
-existing Vibe-Trading home directory. The upstream runtime must be configured
+existing Vibe-Trading home directory outside the Trade Oracle repository. The upstream runtime must be configured
 with its own provider credentials. Oracle secrets are not inherited by its
 subprocess environment.
 
