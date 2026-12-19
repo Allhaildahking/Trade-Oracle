@@ -1,13 +1,15 @@
 """Trade Oracle authenticated API and web entrypoint."""
 from __future__ import annotations
-import json,re,uuid
+import json
+import re
+import uuid
 from datetime import UTC,datetime
 from pathlib import Path
 from typing import Any
-from fastapi import Depends,FastAPI,Header,HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel,Field,field_validator
+from pydantic import BaseModel, Field, field_validator
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
 from app.integrations.vibe_trading import VibeTradingCommandError,VibeTradingUnavailable,inspect_runtime,run_research_command
@@ -23,7 +25,7 @@ class Credentials(BaseModel):
     @classmethod
     def email_valid(cls,v:str)->str:
         v=v.strip().lower()
-        if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+",v): raise ValueError("Enter a valid email.")
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",v): raise ValueError("Enter a valid email.")
         return v
 class ProjectInput(BaseModel):
     name:str=Field(min_length=1,max_length=100)
@@ -40,7 +42,7 @@ def startup()->None: initialize_database()
 def health()->dict[str,str]: return {"status":"ok","service":"trade-oracle"}
 @app.post("/api/v1/auth/register",status_code=201)
 def register(body:Credentials)->dict[str,Any]:
-    if not re.search(r"[A-Za-z]",body.password) or not re.search(r"\\d",body.password): raise HTTPException(422,"Password must include letters and numbers.")
+    if not re.search(r"[A-Za-z]",body.password) or not re.search(r"\d",body.password): raise HTTPException(422,"Password must include letters and numbers.")
     try: user=create_user(body.email,body.password)
     except Exception as exc:
         if "UNIQUE constraint failed" in str(exc): raise HTTPException(409,"Account already exists.") from exc
