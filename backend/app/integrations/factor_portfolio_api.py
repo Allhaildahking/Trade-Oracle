@@ -9,7 +9,6 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -68,6 +67,11 @@ def build_factor_portfolio(
         if not project:
             raise HTTPException(404, "Research project not found.")
 
+    try:
+        import pandas as pd
+    except ImportError as exc:
+        raise HTTPException(503, "Install the optional Vibe-Trading runtime to build factor portfolios.") from exc
+
     data_map: dict[str, pd.DataFrame] = {}
     try:
         for symbol, rows in body.data.items():
@@ -83,7 +87,7 @@ def build_factor_portfolio(
                 raise ValueError(f"{symbol} contains duplicate bar timestamps.")
             for column in ("open", "high", "low", "close", "volume"):
                 frame[column] = pd.to_numeric(frame[column], errors="raise")
-            if not frame[list(required - {"date"})].map(math.isfinite).all().all():
+            if not frame[list(required - {"date"})].apply(lambda column: column.map(math.isfinite)).all().all():
                 raise ValueError(f"{symbol} contains non-finite OHLCV values.")
             if (frame[["open", "high", "low", "close"]] <= 0).any().any() or (frame["volume"] < 0).any():
                 raise ValueError(f"{symbol} contains invalid prices or volume.")
@@ -134,7 +138,7 @@ def build_factor_portfolio(
         "universe": list(data_map),
         "scores": {str(k): float(v) for k, v in latest.items()},
         "target_weights": weights,
-        "cash_weight": round(1.0 - gross, 10) if not short_names else 0.0,
+        "cash_weight": round(1.0 - gross, 10),
         "gross_exposure": gross,
         "net_exposure": net,
         "long_count": len(long_names),
