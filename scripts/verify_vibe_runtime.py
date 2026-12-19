@@ -1,12 +1,11 @@
 """Install-time smoke checks for the pinned upstream Vibe-Trading runtime."""
+# ruff: noqa: I001
 from __future__ import annotations
 
 import argparse
 import importlib.metadata
 import json
-import os
 import subprocess
-import sys
 import time
 
 
