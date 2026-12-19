@@ -31,14 +31,14 @@ def analyze_portfolio(body: AnalyticsRequest, user: dict[str,str] = Depends(auth
         equity=Decimal(str(data["equity"]))
         currency=str(data.get("base_currency","USD")).upper()
         positions=data["positions"]
-        if equity<=0 or not isinstance(positions,list) or len(positions)>500:
+        if not equity.is_finite() or equity<=0 or not isinstance(positions,list) or len(positions)>500:
             raise ValueError("equity must be positive and positions must contain at most 500 items")
         rows=[]; gross=Decimal("0"); net=Decimal("0")
         for p in positions:
             side=str(p["side"]).upper()
             if side not in {"LONG","SHORT"}: raise ValueError("position side must be LONG or SHORT")
             qty=Decimal(str(p["quantity"])); price=Decimal(str(p["mark_price"]))
-            if qty<=0 or price<=0: raise ValueError("position quantity and mark_price must be positive")
+            if not qty.is_finite() or not price.is_finite() or qty<=0 or price<=0: raise ValueError("position quantity and mark_price must be positive and finite")
             value=qty*price; signed=value if side=="LONG" else -value
             gross+=value; net+=signed
             rows.append({"symbol":str(p["symbol"]),"side":side,"quantity":str(qty),"mark_price":str(price),"market_value":str(value),"net_exposure":str(signed),"weight_percent":str(signed/equity*100),"asset_class":str(p.get("asset_class","other"))})
