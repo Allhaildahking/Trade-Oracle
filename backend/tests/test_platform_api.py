@@ -119,3 +119,47 @@ def test_paper_orders_enforce_risk_and_record_realized_pnl(tmp_path, monkeypatch
             headers=headers, json={"exit_price": "102"})
         assert closed.status_code == 200
         assert closed.json()["realized_pnl"] == "100"
+
+
+def test_backtest_result_is_persisted_for_authenticated_user(tmp_path, monkeypatch):
+    from dataclasses import dataclass
+    import app.backtesting.api as backtest_api
+
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+
+    @dataclass
+    class FakeResult:
+        instrument: str = "XAUUSD"
+        trade_count: int = 0
+        net_return_percent: str = "0"
+
+    monkeypatch.setattr(backtest_api, "build_oracle_analyzer", lambda **kwargs: lambda *args: None)
+    monkeypatch.setattr(backtest_api, "run_backtest", lambda **kwargs: FakeResult())
+    with TestClient(app) as client:
+        registered = client.post("/api/v1/auth/register", json={
+            "email": "backtest-save@example.com", "password": "correct-horse-123"
+        })
+        headers = {"Authorization": "Bearer " + registered.json()["access_token"]}
+        payload = {
+            "instrument": "XAUUSD",
+            "candles": {"4H": [], "1H": [], "15M": [], "5M": []},
+            "symbol_spec": {
+                "instrument": "XAUUSD", "trade_tick_size": "0.01",
+                "trade_tick_value_loss": "1", "volume_min": "0.01",
+                "volume_max": "100", "volume_step": "0.01", "contract_size": "100"
+            },
+            "pair_bias_history": [{
+                "as_of": "2026-01-01T00:00:00+00:00",
+                "pair_bias": {
+                    "instrument": "XAUUSD", "base": {"currency": "XAU", "score": "1"},
+                    "quote": {"currency": "USD", "score": "0"}, "score": "1",
+                    "direction": "BUY"
+                }
+            }],
+            "config": {"starting_equity": "10000"}
+        }
+        result = client.post("/api/v1/backtests", headers=headers, json={"data": payload})
+        assert result.status_code == 201
+        assert result.json()["result"]["instrument"] == "XAUUSD"
+        saved = client.get("/api/v1/backtests", headers=headers)
+        assert len(saved.json()["items"]) == 1
