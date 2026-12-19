@@ -44,25 +44,53 @@ def fetch_market_data(
         raise HTTPException(422, "Date range must be ordered and no longer than ten years.")
 
     try:
-        from backtest.loaders.registry import LOADER_REGISTRY, _ensure_registered, resolve_loader
+        from backtest.loaders.registry import FALLBACK_CHAINS, LOADER_REGISTRY, _ensure_registered
 
         _ensure_registered()
         if body.source == "auto":
-            loader = resolve_loader(body.market)
+            provider_chain = FALLBACK_CHAINS.get(body.market, [])
         else:
             loader_cls = LOADER_REGISTRY.get(body.source)
             if loader_cls is None or body.market not in loader_cls.markets:
                 raise HTTPException(422, "Selected provider does not support the requested market.")
-            loader = loader_cls()
-            if not loader.is_available():
-                raise HTTPException(503, "Selected Vibe-Trading market-data provider is unavailable.")
-        frames = loader.fetch(
-            body.symbols,
-            body.start_date,
-            body.end_date,
-            interval="1D",
-            fields=["open", "high", "low", "close", "volume"],
-        )
+            provider_chain = [body.source]
+
+        frames: dict[str, Any] = {}
+        provider_by_symbol: dict[str, str] = {}
+        attempted: list[str] = []
+        for provider_name in provider_chain:
+            loader_cls = LOADER_REGISTRY.get(provider_name)
+            if loader_cls is None or body.market not in loader_cls.markets:
+                continue
+            try:
+                loader = loader_cls()
+                if not loader.is_available():
+                    continue
+                pending_symbols = [symbol for symbol in body.symbols if symbol not in frames]
+                if not pending_symbols:
+                    break
+                attempted.append(provider_name)
+                fetched = loader.fetch(
+                    pending_symbols,
+                    body.start_date,
+                    body.end_date,
+                    interval="1D",
+                    fields=["open", "high", "low", "close", "volume"],
+                )
+                for symbol in pending_symbols:
+                    frame = fetched.get(symbol)
+                    if frame is not None and not frame.empty:
+                        frames[symbol] = frame
+                        provider_by_symbol[symbol] = loader.name
+            except Exception:
+                if body.source != "auto":
+                    raise
+                continue
+        if not frames:
+            raise HTTPException(
+                502,
+                "No configured Vibe-Trading provider returned usable data for the requested symbols.",
+            )
     except HTTPException:
         raise
     except Exception as exc:
@@ -102,7 +130,9 @@ def fetch_market_data(
     if len(data) < 2:
         raise HTTPException(422, "The selected provider returned fewer than two usable symbols.")
     return {
-        "provider": loader.name,
+        "provider": "+".join(dict.fromkeys(provider_by_symbol.values())),
+        "provider_by_symbol": provider_by_symbol,
+        "attempted_providers": attempted,
         "market": body.market,
         "interval": "1D",
         "start_date": body.start_date,
