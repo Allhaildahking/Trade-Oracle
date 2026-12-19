@@ -36,6 +36,10 @@ class ArtifactInput(BaseModel):
     payload:dict[str,Any]
     project_id:str|None=None
 class JsonInput(BaseModel): data:dict[str,Any]
+class PaperAccountInput(BaseModel):
+    name:str=Field(min_length=1,max_length=80)
+    currency:str=Field(default="USD",min_length=3,max_length=3)
+    starting_balance:str=Field(pattern=r"^\\d{1,12}(\\.\\d{1,4})?$")
 @app.on_event("startup")
 def startup()->None: initialize_database()
 @app.get("/api/v1/health")
@@ -114,6 +118,15 @@ def add_journal(body:JsonInput,user:dict[str,str]=Depends(authenticate))->dict[s
     uid=str(uuid.uuid4()); ts=now()
     with connect() as db: db.execute("INSERT INTO journal_entries VALUES(?,?,?,?)",(uid,user["id"],json.dumps(body.data,allow_nan=False),ts))
     return {"id":uid,"entry":body.data,"created_at":ts}
+@app.get("/api/v1/paper/accounts")
+def paper_accounts(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
+    with connect() as db: rows=db.execute("SELECT * FROM paper_accounts WHERE user_id=? ORDER BY created_at DESC",(user["id"],)).fetchall()
+    return {"items":[dict(r) for r in rows]}
+@app.post("/api/v1/paper/accounts",status_code=201)
+def create_paper_account(body:PaperAccountInput,user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
+    uid=str(uuid.uuid4()); ts=now(); currency=body.currency.upper()
+    with connect() as db: db.execute("INSERT INTO paper_accounts VALUES(?,?,?,?,?,?)",(uid,user["id"],body.name,currency,body.starting_balance,ts))
+    return {"id":uid,"name":body.name,"currency":currency,"starting_balance":body.starting_balance,"created_at":ts}
 def save_snapshot(table:str,data:dict[str,Any],user:dict[str,str])->dict[str,Any]:
     uid=str(uuid.uuid4()); ts=now()
     with connect() as db: db.execute(f"INSERT INTO {table} VALUES(?,?,?,?)",(uid,user["id"],json.dumps(data,allow_nan=False),ts))
