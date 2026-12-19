@@ -52,6 +52,7 @@ Example shape:
   "short_count": 0,
   "max_weight": 0.2,
   "standardize": true,
+  "optimizer": "equal_volatility",
   "data": {
     "AAPL.US": [
       {"date": "2026-01-02", "open": 100, "high": 102, "low": 99, "close": 101, "volume": 1000000}
@@ -65,8 +66,10 @@ Example shape:
 
 The example is a schema illustration only; a real request needs at least 30
 valid bars per instrument and factors whose required columns are present.
-Weights are capped equal-weight targets; residual cash is retained. For a
-long/short book, each side receives a 50% gross budget before the per-name cap.
+By default, the upstream equal-volatility optimizer sizes each side from
+strictly prior returns (a maximum 60-bar lookback); set `optimizer=none` for
+equal-weight targets. Long-only uses a 100% gross budget; long/short allocates
+50% gross to each side. The per-name cap may leave residual cash.
 No fees, slippage, borrow costs or market impact are included. This is a
 construction snapshot, not a backtest or evidence of profitability.
 
