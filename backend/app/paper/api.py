@@ -57,7 +57,7 @@ def create_order(body:PaperOrderInput,user:dict[str,str]=Depends(authenticate))-
 def close_order(order_id:str,body:CloseOrderInput,user:dict[str,str]=Depends(authenticate))->dict:
     try: exit_price=Decimal(body.exit_price)
     except ArithmeticError as exc: raise HTTPException(422,"Invalid exit price.") from exc
-    if exit_price<=0: raise HTTPException(422,"Exit price must be positive.")
+    if not exit_price.is_finite() or exit_price<=0: raise HTTPException(422,"Exit price must be positive and finite.")
     with connect() as db:
         row=db.execute("SELECT * FROM paper_orders WHERE id=? AND user_id=?",(order_id,user["id"])).fetchone()
         if row is None: raise HTTPException(404,"Paper order not found.")
