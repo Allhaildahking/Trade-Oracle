@@ -33,7 +33,7 @@ $("paperForm").addEventListener("submit",async e=>{e.preventDefault();try{await 
 async function loadPaper(){
  try{
   const d=await api("/paper/accounts");
-  $("paperList").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><span>"+escapeHtml(x.currency)+" "+escapeHtml(x.starting_balance)+"</span></article>").join("")||"<p class='empty'>No paper accounts.</p>";
+  $("paperList").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><span>"+escapeHtml(x.currency)+" "+escapeHtml(x.current_balance)+" · Open: "+escapeHtml(x.open_positions)+" · Realized P&L: "+escapeHtml(x.realized_pnl)+"</span></article>").join("")||"<p class='empty'>No paper accounts.</p>";
   const selected=$("paperAccount").value;
   $("paperAccount").innerHTML="<option value=''>Choose account</option>"+d.items.map(x=>"<option value='"+escapeHtml(x.id)+"'>"+escapeHtml(x.name)+" · "+escapeHtml(x.currency)+"</option>").join("");
   if(d.items.some(x=>x.id===selected))$("paperAccount").value=selected;
