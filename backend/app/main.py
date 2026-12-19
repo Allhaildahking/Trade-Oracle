@@ -129,8 +129,15 @@ def add_journal(body:JsonInput,user:dict[str,str]=Depends(authenticate))->dict[s
     return {"id":uid,"entry":body.data,"created_at":ts}
 @app.get("/api/v1/paper/accounts")
 def paper_accounts(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
-    with connect() as db: rows=db.execute("SELECT * FROM paper_accounts WHERE user_id=? ORDER BY created_at DESC",(user["id"],)).fetchall()
-    return {"items":[dict(r) for r in rows]}
+    with connect() as db:
+        rows=db.execute("SELECT * FROM paper_accounts WHERE user_id=? ORDER BY created_at DESC",(user["id"],)).fetchall()
+        accounts=[]
+        for row in rows:
+            closed=db.execute("SELECT realized_pnl FROM paper_orders WHERE account_id=? AND user_id=? AND status='CLOSED'",(row["id"],user["id"])).fetchall()
+            opened=db.execute("SELECT COUNT(*) AS total FROM paper_orders WHERE account_id=? AND user_id=? AND status='OPEN'",(row["id"],user["id"])).fetchone()["total"]
+            realized=sum((__import__("decimal").Decimal(item["realized_pnl"]) for item in closed),__import__("decimal").Decimal("0"))
+            accounts.append({**dict(row),"realized_pnl":str(realized),"current_balance":str(__import__("decimal").Decimal(row["starting_balance"])+realized),"open_positions":opened})
+    return {"items":accounts}
 @app.post("/api/v1/paper/accounts",status_code=201)
 def create_paper_account(body:PaperAccountInput,user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
     uid=str(uuid.uuid4()); ts=now(); currency=body.currency.upper()
