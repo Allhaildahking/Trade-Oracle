@@ -42,6 +42,8 @@ backend/app/integrations/vibe_trading.py provides:
 
 - Runtime and package-version detection.
 - A bounded subprocess adapter with no shell invocation.
+- A sanitized child-process environment that does not inherit Oracle, broker,
+  cloud, or model-provider secrets.
 - An allowlist for research, alpha, paper-trading, project, portfolio,
   options, skills, and diagnostics commands.
 - Explicit exclusion of broker execution, the upstream API server, and MCP
