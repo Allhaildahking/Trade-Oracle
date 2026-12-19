@@ -39,7 +39,7 @@ class JsonInput(BaseModel): data:dict[str,Any]
 class PaperAccountInput(BaseModel):
     name:str=Field(min_length=1,max_length=80)
     currency:str=Field(default="USD",min_length=3,max_length=3)
-    starting_balance:str=Field(pattern=r"^\\d{1,12}(\\.\\d{1,4})?$")
+    starting_balance:str=Field(pattern=r"^\d{1,12}(\.\d{1,4})?$")
 @app.on_event("startup")
 def startup()->None: initialize_database()
 @app.get("/api/v1/health")
