@@ -109,7 +109,7 @@ $("paperOrders").addEventListener("click",async e=>{
 $("alphaZooBtn").addEventListener("click",async()=>{
  const button=$("alphaZooBtn");button.disabled=true;button.textContent="Loading…";
  try{
-  const result=await api("/research/command",{method:"POST",body:JSON.stringify({data:{arguments:["alpha","list"]}})});
+  const result=await api("/research/command",{method:"POST",body:JSON.stringify({data:{arguments:["alpha","list","--json","--limit","100"]}})});
   $("alphaZooOutput").textContent=result.stdout||result.stderr||"No alpha records returned.";
  }catch(err){$("alphaZooOutput").textContent=err.message}
  finally{button.disabled=false;button.textContent="Load Alpha Zoo"}
