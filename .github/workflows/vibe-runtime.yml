@@ -1,5 +1,9 @@
 name: Vibe-Trading runtime verification
 
+concurrency:
+  group: vibe-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: ["integration/vibe-trading-platform"]
