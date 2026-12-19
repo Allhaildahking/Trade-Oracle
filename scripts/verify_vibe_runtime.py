@@ -42,6 +42,57 @@ def main() -> int:
     if not isinstance(health, dict) or health.get("failed", 0):
         raise SystemExit(f"Alpha Zoo registry health failed: {health}")
 
+    import numpy as np
+    import pandas as pd
+
+    # Exercise one real bundled factor formula and the upstream optimizer with
+    # a deterministic synthetic cross-section. No market data or LLM key is
+    # needed for this engine-level integration check.
+    dates = pd.date_range("2025-01-01", periods=120, freq="B")
+    symbols = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"]
+    panel = {}
+    for column in ("open", "high", "low", "close", "volume"):
+        panel[column] = pd.DataFrame(index=dates, columns=symbols, dtype=float)
+    step = np.arange(len(dates), dtype=float)
+    for index, symbol in enumerate(symbols):
+        close = 40.0 + index * 7.0 + step * (0.08 + index * 0.015) + np.sin(step / (5 + index)) * (1 + index * 0.2)
+        opened = close * (1.0 + 0.001 * np.cos(step / (3 + index)))
+        panel["close"][symbol] = close
+        panel["open"][symbol] = opened
+        panel["high"][symbol] = np.maximum(opened, close) * 1.01
+        panel["low"][symbol] = np.minimum(opened, close) * 0.99
+        panel["volume"][symbol] = 100000.0 + step * (index + 1) * 100.0
+
+    factor_result = None
+    factor_id = None
+    for candidate in ids:
+        meta = registry.get(candidate).meta or {}
+        required = set(meta.get("columns_required", []))
+        if not required.issubset(panel) or meta.get("extras_required") or meta.get("requires_sector"):
+            continue
+        if int(meta.get("min_warmup_bars") or 0) > len(dates):
+            continue
+        try:
+            candidate_result = module.ZooSignalEngine.from_zoo([candidate]).compute_signal(panel)
+            if candidate_result.notna().any().any():
+                factor_id = candidate
+                factor_result = candidate_result
+                break
+        except Exception:
+            continue
+    if factor_result is None or factor_id is None:
+        raise SystemExit("No bundled OHLCV-only Alpha Zoo factor completed a synthetic compute.")
+
+    from backtest.optimizers.equal_volatility import EqualVolatilityOptimizer
+    rank = factor_result.rank(axis=1, method="first", ascending=False)
+    positions = pd.DataFrame(0.0, index=dates, columns=symbols)
+    positions = positions.mask((rank <= 2) & factor_result.notna(), 1.0)
+    optimized = EqualVolatilityOptimizer(lookback=20).optimize(
+        panel["close"].pct_change(), positions, dates
+    )
+    if not np.isfinite(optimized.to_numpy(dtype=float)).all():
+        raise SystemExit("Upstream equal-volatility optimizer returned non-finite allocations.")
+
     command = ["vibe-trading", "alpha", "list", "--json", "--limit", "5"]
     completed = subprocess.run(
         command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -58,6 +109,8 @@ def main() -> int:
         "alpha_count": len(ids),
         "registry_health": health,
         "cli_alpha_list": "passed",
+        "factor_engine": {"alpha_id": factor_id, "valid_scores": int(factor_result.notna().sum().sum())},
+        "equal_volatility_optimizer": "passed",
         "provider_smoke": "not_requested",
     }
 
