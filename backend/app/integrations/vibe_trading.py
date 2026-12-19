@@ -21,7 +21,7 @@ EXECUTABLE_NAME = "vibe-trading"
 # a security boundary: paper orders and project creation mutate local state.
 READ_ONLY_SUBCOMMANDS = {
     "alpha": frozenset({"list", "show"}),
-    "project": frozenset({"list", "show", "search", "export"}),
+    "project": frozenset({"list", "show", "search"}),
     "portfolio": frozenset({"show", "history", "changes", "sources"}),
 }
 MAX_TIMEOUT_SECONDS = 600
