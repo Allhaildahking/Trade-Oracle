@@ -5,6 +5,7 @@ import json
 import re
 import uuid
 from datetime import UTC,datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -135,7 +136,7 @@ def paper_accounts(user:dict[str,str]=Depends(authenticate))->dict[str,Any]:
         for row in rows:
             closed=db.execute("SELECT realized_pnl FROM paper_orders WHERE account_id=? AND user_id=? AND status='CLOSED'",(row["id"],user["id"])).fetchall()
             opened=db.execute("SELECT COUNT(*) AS total FROM paper_orders WHERE account_id=? AND user_id=? AND status='OPEN'",(row["id"],user["id"])).fetchone()["total"]
-            realized=sum((__import__("decimal").Decimal(item["realized_pnl"]) for item in closed),__import__("decimal").Decimal("0"))
+            realized=sum((Decimal(item["realized_pnl"]) for item in closed),__import__("decimal").Decimal("0"))
             accounts.append({**dict(row),"realized_pnl":str(realized),"current_balance":str(__import__("decimal").Decimal(row["starting_balance"])+realized),"open_positions":opened})
     return {"items":accounts}
 @app.post("/api/v1/paper/accounts",status_code=201)
