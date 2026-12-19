@@ -17,9 +17,13 @@ import subprocess
 
 PACKAGE_NAME = "vibe-trading-ai"
 EXECUTABLE_NAME = "vibe-trading"
-ALLOWED_COMMANDS = frozenset(
-    {"alpha", "paper", "project", "portfolio", "options", "skills", "doctor"}
-)
+# Only read-only CLI subcommands are exposed. Top-level names alone are not
+# a security boundary: paper orders and project creation mutate local state.
+READ_ONLY_SUBCOMMANDS = {
+    "alpha": frozenset({"list", "show"}),
+    "project": frozenset({"list", "show", "search", "export"}),
+    "portfolio": frozenset({"show", "history", "changes", "sources"}),
+}
 MAX_TIMEOUT_SECONDS = 600
 MAX_OUTPUT_CHARS = 20_000
 SAFE_ENVIRONMENT_KEYS = frozenset(
@@ -87,9 +91,15 @@ def build_research_command(
         raise VibeTradingCommandError("Command arguments must be non-empty strings.")
 
     command = parts[0]
-    if command not in ALLOWED_COMMANDS:
+    allowed_subcommands = READ_ONLY_SUBCOMMANDS.get(command)
+    if allowed_subcommands is None:
         raise VibeTradingCommandError(
-            f"'{command}' is not an enabled research command."
+            f"'{command}' is not an enabled read-only research command."
+        )
+    if len(parts) < 2 or parts[1] not in allowed_subcommands:
+        choices = ", ".join(sorted(allowed_subcommands))
+        raise VibeTradingCommandError(
+            f"'{command}' requires one of these read-only subcommands: {choices}."
         )
 
     binary = executable or shutil.which(EXECUTABLE_NAME)
