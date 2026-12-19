@@ -74,6 +74,10 @@ def build_factor_portfolio(
     except ImportError as exc:
         raise HTTPException(503, "Install the optional Vibe-Trading runtime to build factor portfolios.") from exc
 
+    total_bars = sum(len(rows) for rows in body.data.values())
+    if total_bars > 50000:
+        raise HTTPException(413, "Factor portfolio input is limited to 50,000 OHLCV bars in total.")
+
     data_map: dict[str, pd.DataFrame] = {}
     try:
         for symbol, rows in body.data.items():
