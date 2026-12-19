@@ -20,6 +20,9 @@ def main() -> int:
         raise SystemExit(f"Expected vibe-trading-ai 0.1.21, found {version}")
 
     from src.factors.registry import get_default_registry
+    from src.skills.multi_factor.zoo_signal_engine import ZooSignalEngine
+    if not callable(getattr(ZooSignalEngine, "from_zoo", None)):
+        raise SystemExit("Upstream ZooSignalEngine.from_zoo API is unavailable.")
     registry = get_default_registry()
     ids = registry.list()
     health = registry.health()
