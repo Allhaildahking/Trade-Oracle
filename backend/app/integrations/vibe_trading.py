@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version
 import os
 from pathlib import Path
@@ -266,12 +266,12 @@ def build_alpha_bench_command(
     try:
         if year_range:
             start_year, end_year = (int(value) for value in year_range.groups())
-            valid_period = 1990 <= start_year <= end_year <= 2099
+            valid_period = 1990 <= start_year <= end_year <= 2099 and end_year - start_year <= 10
         elif date_range:
             start_date, end_date = (
                 datetime.strptime(value, "%Y-%m-%d") for value in date_range.groups()
             )
-            valid_period = start_date <= end_date
+            valid_period = start_date <= end_date and end_date - start_date <= timedelta(days=3653)
         else:
             valid_period = False
     except ValueError:
