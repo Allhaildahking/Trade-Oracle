@@ -35,5 +35,5 @@ jobs:
       - name: Verify real Vibe-Trading package, Alpha Zoo registry and CLI
         run: python scripts/verify_vibe_runtime.py
       - name: Verify a live public market-data provider
-        if: inputs.verify_market_provider
+        if: github.event_name != 'workflow_dispatch' || inputs.verify_market_provider
         run: python scripts/verify_vibe_runtime.py --provider-smoke
