@@ -52,3 +52,14 @@ def test_registration_rejects_invalid_password_and_email(tmp_path, monkeypatch):
         assert client.post("/api/v1/auth/register", json={
             "email": "valid@example.com", "password": "letters-only-pass"
         }).status_code == 422
+
+def test_backtest_api_requires_auth_and_valid_input(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as client:
+        assert client.post("/api/v1/backtests", json={"data": {}}).status_code == 401
+        registered = client.post("/api/v1/auth/register", json={
+            "email": "backtest@example.com", "password": "correct-horse-789"
+        })
+        headers = {"Authorization": "Bearer " + registered.json()["access_token"]}
+        invalid = client.post("/api/v1/backtests", headers=headers, json={"data": {}})
+        assert invalid.status_code == 422
