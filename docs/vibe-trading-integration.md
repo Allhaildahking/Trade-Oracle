@@ -45,7 +45,7 @@ backend/app/integrations/vibe_trading.py provides:
 - A sanitized child-process environment that does not inherit Oracle, broker,
   cloud, or model-provider secrets.
 - A strict read-only CLI boundary for Alpha Zoo listing/details, research
-  project listing/details/search/export, and portfolio snapshot/history/change
+  project listing/details/search, and portfolio snapshot/history/change
   reads.
 - Explicit exclusion of paper-account mutations, strategy creation/benchmark
   execution, portfolio refresh/rebalance, broker execution, the upstream API
