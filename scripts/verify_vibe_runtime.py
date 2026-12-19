@@ -1,5 +1,5 @@
 """Install-time smoke checks for the pinned upstream Vibe-Trading runtime."""
-# ruff: noqa: I001
+# ruff: noqa: E501, I001
 from __future__ import annotations
 
 import argparse
@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 def main() -> int:
@@ -24,7 +25,7 @@ def main() -> int:
     src_spec = importlib.util.find_spec("src")
     if src_spec is None or not src_spec.submodule_search_locations:
         raise SystemExit("Vibe-Trading src package is not installed.")
-    source = __import__("pathlib").Path(next(iter(src_spec.submodule_search_locations))) / "skills" / "multi-factor" / "zoo_signal_engine.py"
+    source = Path(next(iter(src_spec.submodule_search_locations))) / "skills" / "multi-factor" / "zoo_signal_engine.py"
     spec = importlib.util.spec_from_file_location("trade_oracle_vibe_zoo_signal_engine", source)
     if spec is None or spec.loader is None:
         raise SystemExit("Upstream Alpha Zoo factor engine source is missing.")
