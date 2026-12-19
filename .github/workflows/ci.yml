@@ -2,7 +2,7 @@ name: Trade Oracle CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "integration/vibe-trading-platform"]
   pull_request:
     branches: ["main"]
 
