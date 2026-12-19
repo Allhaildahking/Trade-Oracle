@@ -271,3 +271,24 @@ def test_alpha_bench_jobs_are_authenticated_and_persisted(tmp_path, monkeypatch)
             "zoo": "alpha101", "universe": "csi300", "period": "2020-2025"
         })
         assert conflict.status_code == 409
+
+
+def test_expired_session_is_removed_after_rejection(tmp_path, monkeypatch):
+    import hashlib
+    from app.storage import connect
+
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as client:
+        registered = client.post("/api/v1/auth/register", json={
+            "email": "expired@example.com", "password": "correct-horse-123"
+        })
+        token = registered.json()["access_token"]
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with connect() as db:
+            db.execute("UPDATE sessions SET expires_at=? WHERE token_hash=?",
+                       ("2000-01-01T00:00:00+00:00", digest))
+        assert client.get("/api/v1/auth/me", headers={
+            "Authorization": "Bearer " + token
+        }).status_code == 401
+        with connect() as db:
+            assert db.execute("SELECT 1 FROM sessions WHERE token_hash=?", (digest,)).fetchone() is None
