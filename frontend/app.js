@@ -1,64 +1,42 @@
-(function () {
-  const byId = function (id) { return document.getElementById(id); };
-  const input = byId("fileInput");
-  const toast = byId("toast");
-  let timer;
-  function notify(message) {
-    toast.textContent = message;
-    toast.classList.add("show");
-    clearTimeout(timer);
-    timer = setTimeout(function () { toast.classList.remove("show"); }, 3000);
-  }
-  function esc(value) {
-    return String(value).replace(/[&<>"']/g, function (c) {
-      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
-    });
-  }
-  function val(value) { return value === null || value === undefined || value === "" ? "—" : String(value); }
-  function render(report, filename) {
-    const rows = Array.isArray(report.assessments) ? report.assessments :
-      (Array.isArray(report.results) ? report.results : null);
-    if (!rows) throw new Error("Expected assessments or results array");
-    if (rows.some(function (row) { return !row || typeof row !== "object" || Array.isArray(row); })) {
-      throw new Error("Report rows must be objects");
-    }
-    const trades = rows.filter(function (r) { return String(r.decision).toUpperCase() === "TRADE"; });
-    const scores = rows.map(function (r) { return Number(r.weighted_score); }).filter(Number.isFinite);
-    byId("instrumentCount").textContent = rows.length;
-    byId("tradeCount").textContent = trades.length;
-    byId("topScore").textContent = scores.length ? Math.max.apply(null, scores).toFixed(3) : "—";
-    const timestamp = report.checked_at || report.timestamp || report.generated_at;
-    const parsedTime = timestamp ? new Date(timestamp) : null;
-    byId("reportTime").textContent = parsedTime && Number.isFinite(parsedTime.getTime())
-      ? parsedTime.toLocaleString() : (timestamp ? "Timestamp unavailable" : "Imported");
-    byId("reportSource").textContent = filename;
-    byId("reportBadge").textContent = "REPORT LOADED";
-    byId("reportBadge").className = "tag safe";
-    byId("marketRows").innerHTML = rows.map(function (r) {
-      const decision = String(r.decision || "UNKNOWN").toUpperCase();
-      const cls = decision.toLowerCase().replace(/[^a-z_]/g, "");
-      return "<tr><td>" + esc(val(r.instrument)) + "</td><td><span class='decision " + cls + "'>" + esc(decision) +
-        "</span></td><td>" + esc(val(r.direction)) + "</td><td>" +
-        (Number.isFinite(Number(r.weighted_score)) ? Number(r.weighted_score).toFixed(3) : "—") +
-        "</td><td>" + esc(val(r.risk_reward)) + "</td><td>" + esc(val(r.entry)) + "</td><td>" +
-        esc(val(r.stop_loss)) + "</td><td>" + esc(val(r.take_profit)) + "</td><td>" +
-        (Array.isArray(r.reasons) && r.reasons.length
-          ? "<details class='reason-details'><summary>" + r.reasons.length + " notes</summary><ul>" +
-            r.reasons.map(function (reason) { return "<li>" + esc(reason) + "</li>"; }).join("") +
-            "</ul></details>"
-          : "<span class='muted'>No notes</span>") + "</td></tr>";
-    }).join("") || "<tr><td colspan='9' class='empty'>The report contains no instruments.</td></tr>";
-  }
-  byId("importBtn").addEventListener("click", function () { input.click(); });
-  input.addEventListener("change", async function () {
-    const file = input.files && input.files[0];
-    if (!file) return;
-    try {
-      const report = JSON.parse(await file.text());
-      render(report, file.name);
-      notify("Analysis report imported.");
-    } catch (error) {
-      notify("Could not read this JSON report. Check its format.");
-    } finally { input.value = ""; }
-  });
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const state={token:sessionStorage.getItem("oracle_token")||"",user:null,mode:"login"};
+const titles={overview:"Overview",research:"Research",backtesting:"Backtesting",agents:"AI specialists",paper:"Paper trading",portfolio:"Portfolio",options:"Options analytics",journal:"Trading journal"};
+function notify(message){const el=$("toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
+async function api(path,options={}){
+ const headers={"Content-Type":"application/json",...(options.headers||{})};
+ if(state.token)headers.Authorization="Bearer "+state.token;
+ const response=await fetch("/api/v1"+path,{...options,headers});
+ const data=await response.json().catch(()=>({detail:"Unexpected server response"}));
+ if(!response.ok)throw new Error(data.detail||"Request failed ("+response.status+")");
+ return data;
+}
+function showAuth(){ $("authView").classList.remove("hidden");$("appView").classList.add("hidden"); }
+function showApp(){ $("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("userEmail").textContent=state.user.email;loadWorkspace(); }
+function setMode(mode){state.mode=mode;$("authTitle").textContent=mode==="login"?"Welcome back.":"Create your workspace.";$("authSubmit").textContent=mode==="login"?"Sign in":"Create account";$("authSwitch").textContent=mode==="login"?"Create an account":"I already have an account";$("authPassword").autocomplete=mode==="login"?"current-password":"new-password";$("authError").textContent="";}
+$("authSwitch").addEventListener("click",()=>setMode(state.mode==="login"?"register":"login"));
+$("authForm").addEventListener("submit",async e=>{e.preventDefault();$("authError").textContent="";try{const data=await api("/auth/"+state.mode,{method:"POST",body:JSON.stringify({email:$("authEmail").value,password:$("authPassword").value})});state.token=data.access_token;state.user=data.user;sessionStorage.setItem("oracle_token",state.token);showApp()}catch(err){$("authError").textContent=err.message}});
+$("logoutBtn").addEventListener("click",async()=>{try{await api("/auth/logout",{method:"POST"})}catch(_){}state.token="";state.user=null;sessionStorage.removeItem("oracle_token");showAuth()});
+function navigate(view){if(!titles[view])return;document.querySelectorAll(".view").forEach(el=>el.classList.remove("active"));$("view-"+view).classList.add("active");document.querySelectorAll(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.view===view));$("pageTitle").textContent=titles[view];}
+$("navigation").addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b)navigate(b.dataset.view)});
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go)));
+function card(module){const labels={available:"READY",not_configured:"NOT CONFIGURED",restricted:"LOCKED",engine_available_api_pending:"ENGINE READY · API PENDING",storage_ready_simulator_pending:"STORAGE READY · SIMULATOR PENDING",storage_ready_analytics_pending:"STORAGE READY · ANALYTICS PENDING",storage_ready_pricing_pending:"STORAGE READY · PRICING PENDING"};return "<article class='module-card'><div class='eyebrow'>"+escapeHtml(module.id)+"</div><strong>"+escapeHtml(module.name)+"</strong><span class='tag "+(module.status==="available"?"safe":"neutral")+"'>"+escapeHtml(labels[module.status]||module.status.toUpperCase())+"</span></article>"}
+function escapeHtml(value){return String(value).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+async function loadWorkspace(){try{const [me,mods,projects,artifacts]=await Promise.all([api("/auth/me"),api("/modules"),api("/research/projects"),api("/research/artifacts")]);state.user=me;$("userEmail").textContent=me.email;$("moduleGrid").innerHTML=mods.modules.map(card).join("");renderProjects(projects.items);renderArtifacts(artifacts.items);$("recentResearch").textContent=artifacts.items.length?artifacts.items.slice(0,4).map(x=>x.title).join(" · "):"No saved research yet.";}catch(err){notify(err.message);if(err.message.toLowerCase().includes("session")||err.message.toLowerCase().includes("auth")){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}}
+function renderProjects(items){$("projectList").classList.toggle("empty",!items.length);$("projectList").innerHTML=items.length?items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><p>"+escapeHtml(x.description||"No description")+"</p><small>"+new Date(x.created_at).toLocaleString()+"</small></article>").join(""):"No projects yet."}
+function renderArtifacts(items){$("artifactList").innerHTML=items.map(x=>"<article class='workspace-item'><span class='tag neutral'>"+escapeHtml(x.kind)+"</span><strong>"+escapeHtml(x.title)+"</strong><pre>"+escapeHtml(JSON.stringify(x.payload,null,2))+"</pre></article>").join("")||"<p class='empty'>No saved research notes.</p>"}
+$("projectForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/research/projects",{method:"POST",body:JSON.stringify({name:$("projectName").value,description:$("projectDescription").value})});e.target.reset();await loadWorkspace();notify("Project saved.")}catch(err){notify(err.message)}});
+$("artifactForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/research/artifacts",{method:"POST",body:JSON.stringify({kind:$("artifactKind").value,title:$("artifactTitle").value,payload:{notes:$("artifactPayload").value}})});e.target.reset();await loadWorkspace();notify("Research saved.")}catch(err){notify(err.message)}});
+async function loadList(path,target,mapper){try{const data=await api(path);$(target).innerHTML=data.items.map(mapper).join("")||"<p class='empty'>Nothing saved yet.</p>"}catch(err){notify(err.message)}}
+$("paperForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/paper/accounts",{method:"POST",body:JSON.stringify({name:$("paperName").value,currency:$("paperCurrency").value,starting_balance:$("paperBalance").value})});e.target.reset();loadPaper();notify("Paper account created.")}catch(err){notify(err.message)}});
+function loadPaper(){loadList("/paper/accounts","paperList",x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><span>"+escapeHtml(x.currency)+" "+escapeHtml(x.starting_balance)+"</span></article>")}
+$("journalForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/journal",{method:"POST",body:JSON.stringify({data:{title:$("journalTitle").value,note:$("journalNote").value}})});e.target.reset();loadJournal();notify("Journal entry saved.")}catch(err){notify(err.message)}});
+function loadJournal(){loadList("/journal","journalList",x=>"<article class='workspace-item'><strong>"+escapeHtml(x.entry.title||"Journal entry")+"</strong><p>"+escapeHtml(x.entry.note||"")+"</p><small>"+new Date(x.created_at).toLocaleString()+"</small></article>")}
+async function saveSnapshot(path,input,target){try{const data=JSON.parse($(input).value);await api(path,{method:"POST",body:JSON.stringify({data})});$(input).value="";notify("Snapshot saved.");loadSnapshotList(path,target)}catch(err){notify(err instanceof SyntaxError?"Enter valid JSON.":err.message)}}
+function loadSnapshotList(path,target){loadList(path,target,x=>"<article class='workspace-item'><strong>"+new Date(x.created_at).toLocaleString()+"</strong><pre>"+escapeHtml(JSON.stringify(x.snapshot,null,2))+"</pre></article>")}
+$("portfolioForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/portfolio/snapshots","portfolioData","portfolioList")});
+$("optionsForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/options/snapshots","optionsData","optionsList")});
+async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
+boot();
 })();
