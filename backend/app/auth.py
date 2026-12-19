@@ -1,7 +1,10 @@
 # ruff: noqa: E401, E501, E701, E702, I001, F401, B008
 """PBKDF2 password hashes and persisted opaque bearer sessions."""
 from __future__ import annotations
-import hashlib,hmac,secrets
+import hashlib
+import hmac
+import secrets
+import uuid
 from datetime import UTC,datetime,timedelta
 from fastapi import Depends,HTTPException
 from fastapi.security import HTTPAuthorizationCredentials,HTTPBearer
