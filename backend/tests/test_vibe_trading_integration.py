@@ -16,8 +16,10 @@ def test_research_command_uses_explicit_executable() -> None:
     ) == ["/usr/bin/vibe-trading", "alpha", "list"]
 
 
-@pytest.mark.parametrize("command", ["trade", "live", "serve", "mcp", "shell", "python"])
-def test_broker_and_server_surfaces_are_not_exposed(command: str) -> None:
+@pytest.mark.parametrize(
+    "command", ["run", "trade", "live", "serve", "mcp", "shell", "python"]
+)
+def test_agent_broker_and_server_surfaces_are_not_exposed(command: str) -> None:
     with pytest.raises(VibeTradingCommandError):
         build_research_command([command], executable="/usr/bin/vibe-trading")
 
