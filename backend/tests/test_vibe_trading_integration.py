@@ -128,6 +128,8 @@ def test_alpha_bench_command_is_bounded_and_strict_by_default() -> None:
         {"zoo": "unknown"},
         {"universe": "btc-usdt"},
         {"period": "2025-2020"},
+        {"period": "2000-2025"},
+        {"period": "2000-01-01/2025-01-01"},
         {"period": "2025-02-30/2025-03-01"},
         {"top": 500},
         {"horizon": 999},
