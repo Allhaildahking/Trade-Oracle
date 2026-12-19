@@ -11,18 +11,49 @@ from app.integrations.vibe_trading import (
 )
 
 
-def test_research_command_uses_explicit_executable() -> None:
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["alpha", "list"],
+        ["alpha", "show", "momentum_12_1"],
+        ["project", "list"],
+        ["project", "search", "gold"],
+        ["portfolio", "show"],
+        ["portfolio", "history"],
+        ["portfolio", "sources"],
+    ],
+)
+def test_read_only_research_commands_are_available(arguments: list[str]) -> None:
     assert build_research_command(
-        ["alpha", "list"], executable="/usr/bin/vibe-trading"
-    ) == ["/usr/bin/vibe-trading", "alpha", "list"]
+        arguments, executable="/usr/bin/vibe-trading"
+    ) == ["/usr/bin/vibe-trading", *arguments]
 
 
 @pytest.mark.parametrize(
-    "command", ["run", "trade", "live", "serve", "mcp", "shell", "python"]
+    "arguments",
+    [
+        ["run", "-p", "write a strategy"],
+        ["paper", "order", "account-id"],
+        ["paper", "create", "--label", "test"],
+        ["portfolio", "refresh"],
+        ["portfolio", "rebalance"],
+        ["project", "create", "new-project"],
+        ["project", "idea", "project-id", "new idea"],
+        ["alpha", "bench", "momentum_12_1"],
+        ["alpha", "export-manifest", "--out", "/tmp/manifest.json"],
+        ["options", "chain"],
+        ["live", "start"],
+        ["serve"],
+        ["mcp"],
+        ["shell"],
+        ["python", "-c", "print(1)"],
+    ],
 )
-def test_agent_broker_and_server_surfaces_are_not_exposed(command: str) -> None:
+def test_mutating_execution_and_unreviewed_commands_are_blocked(
+    arguments: list[str],
+) -> None:
     with pytest.raises(VibeTradingCommandError):
-        build_research_command([command], executable="/usr/bin/vibe-trading")
+        build_research_command(arguments, executable="/usr/bin/vibe-trading")
 
 
 def test_empty_command_is_rejected() -> None:
