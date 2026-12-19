@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Safe adapter for the optional Vibe-Trading research runtime.
 
 Trade Oracle remains the system of record for signal validation and execution
