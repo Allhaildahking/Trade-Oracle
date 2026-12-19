@@ -10,7 +10,7 @@ Trade Oracle is a development-stage analytical engine, not a production trading 
 
 The MT5 execution path has automated tests but has **not yet been validated against a connected broker terminal**. A passing test suite does not establish execution reliability or profitability.
 
-The integration branch now contains an authenticated API and unified workspace UI, with tenant-scoped SQLite persistence for research projects, research artifacts, journals, paper-account records, portfolio snapshots and options snapshots. Backtest job orchestration, paper fills, portfolio analytics, options pricing and specialist-agent workers remain unfinished. There is no independently verified live-performance record.
+The integration branch now contains an authenticated API and unified workspace UI, with tenant-scoped SQLite persistence for research projects, research artifacts, journals, paper-account records, portfolio snapshots and options snapshots. Paper trading uses a manual-fill simulator with a 1% risk cap; portfolio exposure and Black-Scholes-Merton options analytics are available; Groq-backed research specialists are restricted to writing reports. Vibe-Trading's full agent orchestration and automated paper fills remain unintegrated. There is no independently verified live-performance record.
 
 ## Vibe-Trading integration
 
