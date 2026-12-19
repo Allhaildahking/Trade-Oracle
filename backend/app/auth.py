@@ -29,18 +29,21 @@ def create_user(email:str,password:str)->dict[str,str]:
     with connect() as db: db.execute("INSERT INTO users VALUES(?,?,?,?)",(uid,email.lower(),hash_password(password),now))
     return {"id":uid,"email":email.lower(),"created_at":now}
 def issue_session(uid:str)->tuple[str,str]:
-    import uuid
     token=secrets.token_urlsafe(40); now=datetime.now(UTC); expires=now+timedelta(days=14)
     with connect() as db: db.execute("INSERT INTO sessions VALUES(?,?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),uid,stamp(expires),stamp(now)))
     return token,stamp(expires)
 def authenticate(credentials:HTTPAuthorizationCredentials|None=Depends(bearer))->dict[str,str]:
     if credentials is None or credentials.scheme.lower()!="bearer": raise HTTPException(401,"Authentication required.")
     digest=hashlib.sha256(credentials.credentials.encode()).hexdigest()
+    expired = False
     with connect() as db:
         row=db.execute("SELECT u.id,u.email,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",(digest,)).fetchone()
         if row is None: raise HTTPException(401,"Invalid session.")
         if datetime.fromisoformat(row["expires_at"])<=datetime.now(UTC):
-            db.execute("DELETE FROM sessions WHERE token_hash=?",(digest,)); raise HTTPException(401,"Session expired.")
+            db.execute("DELETE FROM sessions WHERE token_hash=?",(digest,))
+            expired = True
+    if expired:
+        raise HTTPException(401,"Session expired.")
     return {"id":row["id"],"email":row["email"]}
 def revoke_session(token:str)->None:
     with connect() as db: db.execute("DELETE FROM sessions WHERE token_hash=?",(hashlib.sha256(token.encode()).hexdigest(),))
