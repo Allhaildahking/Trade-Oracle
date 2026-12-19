@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import PackageNotFoundError, version
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,6 +25,22 @@ READ_ONLY_SUBCOMMANDS = {
     "project": frozenset({"list", "show", "search"}),
     "portfolio": frozenset({"show", "history", "changes", "sources"}),
 }
+SAFE_OPTIONS = {
+    ("alpha", "list"): {"--json": None, "--limit": "int", "--zoo": "text", "--theme": "text", "--universe": "text"},
+    ("alpha", "show"): {"--brief": None},
+    ("project", "list"): {"--status": "enum"},
+    ("project", "search"): {"--target": "enum", "--project": "id", "--limit": "int"},
+    ("portfolio", "show"): {"--snapshot-id": "id"},
+    ("portfolio", "history"): {"--limit": "int"},
+    ("portfolio", "changes"): {"--currency": "text", "--snapshot-id": "id", "--baseline-id": "id"},
+}
+SAFE_ENUMS = {
+    "--status": frozenset({"active", "archived", "all"}),
+    "--target": frozenset({"projects", "ideas", "notes"}),
+    "--zoo": frozenset({"alpha101", "gtja191", "qlib158", "academic", "fundamental"}),
+    "--universe": frozenset({"equity_us", "equity_cn", "equity_hk", "equity_in", "equity_kr", "crypto", "futures"}),
+}
+
 MAX_TIMEOUT_SECONDS = 600
 MAX_OUTPUT_CHARS = 20_000
 SAFE_ENVIRONMENT_KEYS = frozenset(
@@ -101,6 +118,48 @@ def build_research_command(
         raise VibeTradingCommandError(
             f"'{command}' requires one of these read-only subcommands: {choices}."
         )
+    subcommand = parts[1]
+    options = SAFE_OPTIONS.get((command, subcommand), {})
+    positional = []
+    index = 2
+    while index < len(parts):
+        argument = parts[index]
+        if argument.startswith("-"):
+            kind = options.get(argument, "blocked")
+            if kind == "blocked":
+                raise VibeTradingCommandError(f"Option '{argument}' is not permitted.")
+            if kind is None:
+                index += 1
+                continue
+            index += 1
+            if index >= len(parts) or parts[index].startswith("-"):
+                raise VibeTradingCommandError(f"Option '{argument}' requires a value.")
+            value = parts[index]
+            if kind == "int":
+                try:
+                    number = int(value)
+                except ValueError as exc:
+                    raise VibeTradingCommandError(f"Option '{argument}' requires an integer.") from exc
+                maximum = 2000 if (command, subcommand) == ("portfolio", "history") else 500
+                if number < 0 or number > maximum:
+                    raise VibeTradingCommandError(f"Option '{argument}' is outside its permitted range.")
+            elif kind == "enum":
+                if value not in SAFE_ENUMS.get(argument, frozenset()):
+                    raise VibeTradingCommandError(f"Value for '{argument}' is not permitted.")
+            elif kind == "id" and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+                raise VibeTradingCommandError(f"Value for '{argument}' is not a valid identifier.")
+            elif kind == "text" and (len(value) > 120 or "\\x00" in value):
+                raise VibeTradingCommandError(f"Value for '{argument}' is too long or invalid.")
+            index += 1
+        else:
+            positional.append(argument)
+            index += 1
+    required = {("alpha", "show"): 1, ("project", "show"): 1}
+    maximum_positional = {("alpha", "show"): 1, ("project", "show"): 1, ("project", "search"): 1}
+    if len(positional) < required.get((command, subcommand), 0) or len(positional) > maximum_positional.get((command, subcommand), 0):
+        raise VibeTradingCommandError("Unexpected positional arguments for this read-only command.")
+    if positional and not all(re.fullmatch(r"[A-Za-z0-9_. -]{1,200}", value) for value in positional):
+        raise VibeTradingCommandError("Positional argument contains unsupported characters.")
 
     binary = executable or shutil.which(EXECUTABLE_NAME)
     if not binary:
