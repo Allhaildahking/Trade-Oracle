@@ -1,11 +1,32 @@
 # Trade Oracle frontend
 
-The frontend in `frontend/` is a responsive, local, read-only report viewer.
+The unified frontend in `frontend/` is served by the authenticated FastAPI
+application. It contains workspace navigation for overview, research,
+backtesting, specialist agents, paper trading, portfolio, options and journal.
 
 ## Run
 
-Open `frontend/index.html` in a modern browser. Select **Import analysis** and choose a JSON file containing an `assessments` or `results` array. Each item may contain `instrument`, `decision`, `direction`, `weighted_score`, `risk_reward`, `entry`, `stop_loss`, `take_profit`, and a `reasons` array. The analysis column expands to show each reason safely as text. Optional report timestamps are `checked_at`, `timestamp`, or `generated_at`.
+Install the runtime and start the API from the repository root:
 
-## Scope and safety
+```bash
+python -m pip install -e ".[dev]"
+uvicorn app.main:app --app-dir backend --reload
+```
 
-This frontend does not connect to a broker, retrieve live prices, or submit orders. It makes no claim that a market feed or MT5 terminal is connected. The dashboard is a report viewer until a separately authenticated local API is implemented and security-reviewed. Execution controls must not be exposed through a public browser endpoint.
+Open `http://127.0.0.1:8000/`. Create an account using a password of at least
+12 characters containing letters and numbers. The browser session uses a
+bearer token held in session storage.
+
+## Connected functionality
+
+Research projects, research artifacts, journal entries, paper-account records,
+portfolio snapshots and options snapshots are saved through authenticated
+API endpoints. Records are scoped to the signed-in user.
+
+## Not yet connected
+
+Backtest job submission, paper order simulation, specialist-agent execution,
+portfolio calculations and options pricing are not active yet. The interface
+marks those capabilities as pending or locked. It does not connect to MT5 or
+submit broker orders. See [Platform API](platform-api.md) for the current
+service boundary and deployment requirements.
