@@ -237,3 +237,83 @@ def run_research_command(
         "stdout": completed.stdout[-MAX_OUTPUT_CHARS:],
         "stderr": completed.stderr[-MAX_OUTPUT_CHARS:],
     }
+
+
+BENCH_ZOOS = frozenset({"alpha101", "gtja191", "qlib158", "academic", "fundamental"})
+BENCH_UNIVERSES = frozenset({"csi300", "sp500", "nifty100"})
+MAX_BENCH_TIMEOUT_SECONDS = 1200
+
+
+def build_alpha_bench_command(
+    *,
+    zoo: str,
+    universe: str,
+    period: str,
+    top: int = 20,
+    horizon: int = 1,
+    strict: bool = True,
+    random_seeds: int = 5,
+    executable: str | None = None,
+) -> list[str]:
+    """Build a bounded upstream factor benchmark command with no user paths."""
+    if zoo not in BENCH_ZOOS:
+        raise VibeTradingCommandError("Unsupported Alpha Zoo.")
+    if universe not in BENCH_UNIVERSES:
+        raise VibeTradingCommandError("Unsupported cross-sectional benchmark universe.")
+    if not re.fullmatch(r"(?:20[0-2][0-9]-20[0-2][0-9]|20[0-2][0-9]-20[0-2][0-9]-[0-1][0-9]-[0-3][0-9]/20[0-2][0-9]-[0-2][0-9]-[0-3][0-9])", period):
+        raise VibeTradingCommandError("Period must be YYYY-YYYY or YYYY-MM-DD/YYYY-MM-DD.")
+    if not 1 <= top <= 50 or not 1 <= horizon <= 252 or not 1 <= random_seeds <= 10:
+        raise VibeTradingCommandError("Benchmark limits are outside the permitted range.")
+    binary = executable or shutil.which(EXECUTABLE_NAME)
+    if not binary:
+        raise VibeTradingUnavailable("Install the 'vibe-trading' optional dependency.")
+    command = [
+        binary, "alpha", "bench", "--zoo", zoo, "--universe", universe,
+        "--period", period, "--top", str(top), "--horizon", str(horizon),
+    ]
+    if strict:
+        command.extend(["--strict", "--random-seeds", str(random_seeds)])
+    return command
+
+
+def run_alpha_bench(
+    *,
+    zoo: str,
+    universe: str,
+    period: str,
+    top: int,
+    horizon: int,
+    strict: bool,
+    random_seeds: int,
+    enabled: bool,
+    home: str | os.PathLike[str] | None = None,
+) -> dict[str, str | int]:
+    """Run a trusted upstream Alpha Zoo benchmark in a bounded subprocess."""
+    if not enabled:
+        raise VibeTradingUnavailable("Vibe-Trading integration is disabled.")
+    status = inspect_runtime(enabled=enabled, home=home)
+    if not status.installed or not status.executable:
+        raise VibeTradingUnavailable("Vibe-Trading is not installed in this environment.")
+    command = build_alpha_bench_command(
+        zoo=zoo, universe=universe, period=period, top=top, horizon=horizon,
+        strict=strict, random_seeds=random_seeds, executable=status.executable,
+    )
+    working_directory = Path(status.home) if status.home else None
+    if working_directory is not None and not working_directory.is_dir():
+        raise VibeTradingUnavailable("VIBE_TRADING_HOME must point to an existing directory.")
+    environment = _runtime_environment(os.environ, home=status.home)
+    try:
+        completed = subprocess.run(
+            command, cwd=working_directory, env=environment,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=MAX_BENCH_TIMEOUT_SECONDS, check=False, shell=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise VibeTradingUnavailable("Alpha Zoo benchmark exceeded its 20-minute execution limit.") from exc
+    except OSError as exc:
+        raise VibeTradingUnavailable("Alpha Zoo benchmark could not be started.") from exc
+    return {
+        "returncode": completed.returncode,
+        "stdout": completed.stdout[-MAX_OUTPUT_CHARS:],
+        "stderr": completed.stderr[-MAX_OUTPUT_CHARS:],
+    }
