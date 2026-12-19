@@ -63,3 +63,30 @@ def test_backtest_api_requires_auth_and_valid_input(tmp_path, monkeypatch):
         headers = {"Authorization": "Bearer " + registered.json()["access_token"]}
         invalid = client.post("/api/v1/backtests", headers=headers, json={"data": {}})
         assert invalid.status_code == 422
+
+def test_portfolio_and_options_analytics_are_saved_per_user(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as client:
+        response = client.post("/api/v1/auth/register", json={
+            "email": "analytics@example.com", "password": "correct-horse-123"
+        })
+        headers = {"Authorization": "Bearer " + response.json()["access_token"]}
+        portfolio = client.post("/api/v1/portfolio/analyze", headers=headers, json={"data": {
+            "equity": "10000", "base_currency": "USD",
+            "positions": [
+                {"symbol": "BTC", "side": "LONG", "quantity": "10", "mark_price": "100"},
+                {"symbol": "ETH", "side": "SHORT", "quantity": "5", "mark_price": "50"}
+            ]
+        }})
+        assert portfolio.status_code == 200
+        assert portfolio.json()["result"]["gross_exposure"] == "1250"
+        assert portfolio.json()["result"]["net_exposure"] == "750"
+        option = client.post("/api/v1/options/analyze", headers=headers, json={"data": {
+            "underlying": "TEST", "option_type": "call", "underlying_price": 100,
+            "strike": 100, "days_to_expiry": 365, "implied_volatility": 0.2,
+            "risk_free_rate": 0.05
+        }})
+        assert option.status_code == 200
+        assert 10.0 < option.json()["result"]["theoretical_price"] < 11.0
+        assert option.json()["result"]["gamma"] > 0
+        assert len(client.get("/api/v1/options/snapshots", headers=headers).json()["items"]) == 1
