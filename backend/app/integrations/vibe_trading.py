@@ -312,10 +312,19 @@ def run_alpha_bench(
         zoo=zoo, universe=universe, period=period, top=top, horizon=horizon,
         strict=strict, random_seeds=random_seeds, executable=status.executable,
     )
-    working_directory = Path(status.home) if status.home else None
-    if working_directory is not None and not working_directory.is_dir():
+    if not status.home:
+        raise VibeTradingUnavailable(
+            "Set VIBE_TRADING_HOME to a dedicated Vibe-Trading workspace before running benchmarks."
+        )
+    working_directory = Path(status.home).expanduser().resolve()
+    oracle_root = Path(__file__).resolve().parents[3]
+    if working_directory.is_relative_to(oracle_root):
+        raise VibeTradingUnavailable(
+            "VIBE_TRADING_HOME must be outside the Trade Oracle repository."
+        )
+    if not working_directory.is_dir():
         raise VibeTradingUnavailable("VIBE_TRADING_HOME must point to an existing directory.")
-    environment = _runtime_environment(os.environ, home=status.home)
+    environment = _runtime_environment(os.environ, home=str(working_directory))
     try:
         completed = subprocess.run(
             command, cwd=working_directory, env=environment,
