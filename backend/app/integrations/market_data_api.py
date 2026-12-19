@@ -1,4 +1,5 @@
 """Authenticated, bounded market-data reads through Vibe-Trading loaders."""
+# ruff: noqa: E501, I001, B008
 from __future__ import annotations
 
 from datetime import date
