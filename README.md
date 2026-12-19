@@ -8,13 +8,32 @@ Trade Oracle combines multi-timeframe price analysis, market structure, liquidit
 
 Trade Oracle is a development-stage analytical engine, not a production trading service. It has provider adapters, a six-instrument scan, Telegram reporting components, historical diagnostic tools, and a demo-only MT5 execution implementation.
 
-The MT5 execution path has automated tests but has **not yet been validated against a connected broker terminal**. It refuses live accounts. A passing test suite does not establish execution reliability or profitability.
+The MT5 execution path has automated tests but has **not yet been validated against a connected broker terminal**. A passing test suite does not establish execution reliability or profitability.
 
 There is no user-facing web application and no independently verified live-performance record.
 
+## Vibe-Trading integration
+
+A full-platform integration is being developed on the
+\`integration/vibe-trading-platform\` branch. The integration keeps Trade Oracle's
+deterministic analysis and demo-only execution safeguards while adding
+Vibe-Trading's quantitative research, backtesting, alpha, paper portfolio,
+options, and research-project capabilities.
+
+The optional dependency is pinned to the reviewed upstream release:
+
+\`\`\`powershell
+python -m pip install -e ".[dev,vibe-trading]"
+\`\`\`
+
+The adapter is disabled by default. Set \`VIBE_TRADING_ENABLED=true\` to enable
+its research-only command boundary. Broker execution, the upstream API server,
+and MCP server are not exposed through this adapter. See
+[Integration architecture](docs/vibe-trading-integration.md).
+
 ## Frontend
 
-A responsive, read-only local dashboard is available in `frontend/`. Open `frontend/index.html` in a browser and import a JSON analysis report to review scanner decisions and proposed levels. It does not connect to MT5 or submit orders. See [Frontend guide](docs/frontend.md).
+A responsive, read-only local dashboard is available in \`frontend/\`. Open \`frontend/index.html\` in a browser and import a JSON analysis report to review scanner decisions and proposed levels. It does not connect to MT5 or submit orders. See [Frontend guide](docs/frontend.md).
 
 ## Analysis pipeline
 
@@ -23,7 +42,7 @@ A responsive, read-only local dashboard is available in `frontend/`. Open `front
 3. Assess market structure, liquidity sweeps, displacement, and break-and-retest conditions.
 4. Check lower-timeframe confirmation.
 5. Construct a proposed trade and apply risk and validity checks.
-6. Return a decision such as `TRADE`, `WATCH`, `WAIT`, `NO_TRADE`, or `BLOCKED`.
+6. Return a decision such as \`TRADE\`, \`WATCH\`, \`WAIT\`, \`NO_TRADE\`, or \`BLOCKED\`.
 
 A no-trade result is valid. The engine should not force a setup when its conditions are not met.
 
@@ -46,21 +65,21 @@ The optional demo trader connects to an already logged-in MetaTrader 5 desktop t
 
 Start with the read-only account and symbol diagnostic:
 
-```powershell
+\`\`\`powershell
 python scripts/check_mt5_demo.py
-```
+\`\`\`
 
 Then run the trader in dry-run mode first:
 
-```powershell
+\`\`\`powershell
 python scripts/run_demo_trader.py --once
-```
+\`\`\`
 
 Only after reviewing the diagnostics and dry-run output should demo order submission be enabled:
 
-```powershell
+\`\`\`powershell
 python scripts/run_demo_trader.py --demo-orders --once
-```
+\`\`\`
 
 See [Demo trading setup](docs/demo-trading-setup.md). The execution adapter is demo-only; do not add live-account execution. Never enter or store MT5 passwords in Trade Oracle configuration, source files, journals, or chat.
 
@@ -68,45 +87,45 @@ See [Demo trading setup](docs/demo-trading-setup.md). The execution adapter is d
 
 Requires Python 3.13 or newer.
 
-```powershell
+\`\`\`powershell
 git clone https://github.com/Allhaildahking/Trade-Oracle.git
 cd Trade-Oracle
 python -m venv .venv
 .venv\\Scripts\\Activate.ps1
 python -m pip install -e ".[dev]"
-```
+\`\`\`
 
 For the MT5 demo integration on Windows, install the optional dependency group:
 
-```powershell
+\`\`\`powershell
 python -m pip install -e ".[dev,mt5]"
-```
+\`\`\`
 
-Copy `.env.example` to `.env` and add only the provider credentials you need. The GDELT news adapter requires no API key. Set `MT5_SYMBOL_MAP=XAUUSD=XAUUSDmicro` for the Deriv gold symbol confirmed in the current demo setup. Never commit real credentials.
+Copy \`.env.example\` to \`.env\` and add only the provider credentials you need. The GDELT news adapter requires no API key. Set \`MT5_SYMBOL_MAP=XAUUSD=XAUUSDmicro\` for the Deriv gold symbol confirmed in the current demo setup. Never commit real credentials.
 
 ## Checks
 
 Run from the repository root:
 
-```powershell
+\`\`\`powershell
 ruff check .
 pytest
-```
+\`\`\`
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `backend/app/analysis/` | Analysis, decision, trade construction, and reporting logic |
-| `backend/app/data/` | Market-data and external-provider adapters |
-| `backend/app/models/` | Typed data models |
-| `backend/app/delivery/` | Telegram delivery |
-| `backend/app/execution/` | MT5 demo broker, execution gate, sizing, journal, and auto trader |
-| `backend/app/backtesting/` | Historical diagnostics and backtesting |
-| `backend/tests/` | Automated tests |
-| `calendar/` | Economic-calendar feed used by the project |
-| `docs/` | Technical and provider documentation |
-| `scripts/` | Local diagnostics and runner commands |
+| \`backend/app/analysis/\` | Analysis, decision, trade construction, and reporting logic |
+| \`backend/app/data/\` | Market-data and external-provider adapters |
+| \`backend/app/models/\` | Typed data models |
+| \`backend/app/delivery/\` | Telegram delivery |
+| \`backend/app/execution/\` | MT5 demo broker, execution gate, sizing, journal, and auto trader |
+| \`backend/app/backtesting/\` | Historical diagnostics and backtesting |
+| \`backend/tests/\` | Automated tests |
+| \`calendar/\` | Economic-calendar feed used by the project |
+| \`docs/\` | Technical and provider documentation |
+| \`scripts/\` | Local diagnostics and runner commands |
 
 ## Important limitations
 
