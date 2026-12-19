@@ -1,90 +1,72 @@
 # Vibe-Trading platform integration
 
-Trade Oracle integrates HKUDS/Vibe-Trading as its quantitative research and
-portfolio-analysis foundation while retaining the existing Oracle analysis,
-risk-validation, reporting, and demo execution code.
-
 Upstream project: https://github.com/HKUDS/Vibe-Trading
 
-## Integration principles
+Trade Oracle keeps its existing deterministic SMC/multi-timeframe analysis,
+risk validation, reporting and demo-only MT5 execution. The integration adds
+selected Vibe-Trading capabilities behind authenticated Oracle services.
 
-- Keep Trade Oracle as the product and system of record.
-- Preserve the deterministic SMC and multi-timeframe Oracle pipeline.
-- Use Vibe-Trading for research workflows, strategy backtests, factor/alpha
-  research, paper portfolios, portfolio analytics, options analysis, and
-  research projects.
-- Keep AI-generated strategy code and research outputs untrusted until
-  validated and reviewed.
-- Do not expose Vibe-Trading live broker execution, API server, or MCP server
-  through the initial adapter.
-- Route any future broker execution through Trade Oracle's own execution
-  guard. The existing MT5 adapter remains demo-only.
+## Install and enable
 
-## Install
+Install the optional upstream runtime:
 
-The integration is optional so existing lightweight Trade Oracle installs
-and the current test environment do not inherit Vibe-Trading's larger
-dependency set.
+```bash
+python -m pip install -e ".[dev,vibe-trading]"
+```
 
-    python -m pip install -e ".[dev,vibe-trading]"
+Set `VIBE_TRADING_ENABLED=true` and optionally set `VIBE_TRADING_HOME` to an
+existing Vibe-Trading home directory. The upstream runtime must be configured
+with its own provider credentials. Oracle secrets are not inherited by its
+subprocess environment.
 
-Enable it only in an environment where the package has been installed:
+## Connected now
 
-    VIBE_TRADING_ENABLED=true
-    VIBE_TRADING_HOME=/path/to/trade-oracle-research-home
+- Read-only Alpha Zoo registry listing and metadata/source details.
+- Persistent Alpha Zoo benchmark jobs using upstream `alpha bench`.
+- Benchmark input allowlists for zoo and cross-sectional universe, a maximum
+  ten-year period, top-N/horizon/random-seed limits, one active worker and a
+  20-minute process timeout. Strict random-control validation is enabled by
+  default.
+- Oracle's own authenticated quantitative backtester, which reuses the
+  chronological Oracle decision pipeline with point-in-time PairBias and
+  event-known-at inputs.
+- Oracle research projects/artifacts, restricted Groq research specialists,
+  manual paper order ledger, portfolio exposure analysis and theoretical
+  Black-Scholes-Merton options analytics.
 
-VIBE_TRADING_HOME is optional. When set, it must point to an existing
-directory used as the Vibe-Trading runtime home.
+## Shared-runtime privacy boundary
 
-## Current adapter boundary
+The current deployment uses one configured `VIBE_TRADING_HOME`. That is not
+a per-user sandbox. Therefore the CLI adapter exposes only the static Alpha
+Zoo registry and does not expose upstream project records, personal portfolio
+snapshots, paper accounts, or other user-owned Vibe data. Trade Oracle's own
+research projects, artifacts, journals, backtests, paper accounts and
+analytics are stored with user ownership in its database.
 
-backend/app/integrations/vibe_trading.py provides:
+The adapter uses argument allowlists, `shell=False`, bounded output and
+timeouts, and a sanitized process environment. It does not expose Vibe's
+unrestricted agent orchestrator, generated-code execution, broker execution,
+upstream API server or MCP server.
 
-- Runtime and package-version detection.
-- A bounded subprocess adapter with no shell invocation.
-- A sanitized child-process environment that does not inherit Oracle, broker,
-  cloud, or model-provider secrets.
-- A strict read-only CLI boundary for Alpha Zoo listing/details, research
-  project listing/details/search, and portfolio snapshot/history/change
-  reads.
-- Explicit exclusion of paper-account mutations, strategy creation/benchmark
-  execution, portfolio refresh/rebalance, broker execution, the upstream API
-  server, and MCP server entrypoints.
+## Remaining upstream work
 
-This is a read-only integration foundation, not a claim that every upstream
-screen or workflow is already exposed in the Trade Oracle UI. The remaining work is to
-connect these capabilities to authenticated Trade Oracle application routes,
-persistent storage, and frontend screens, then run the upstream and Oracle
-test suites together.
+- Full Vibe factor-portfolio strategy construction and research workflow
+  integration.
+- Per-user Vibe runtime homes or isolated worker containers before exposing
+  user-owned upstream project/portfolio data.
+- Resource and network isolation for long-running quantitative workers.
+- Automated paper fills, live market-data feeds and mark-to-market reconciliation.
+- Production PostgreSQL storage, migrations, backups, rate limits, account
+  recovery, secrets management and deployment hardening.
 
-## Capability mapping
-
-| Vibe-Trading capability | Trade Oracle destination |
-| --- | --- |
-| Natural-language research | Research workspace |
-| Backtesting engines | Quant research and strategy lab |
-| Alpha Zoo | Factor and alpha explorer |
-| Paper trading | Simulated accounts and forward tracking |
-| Portfolio Studio | Portfolio and risk dashboard |
-| Options analytics | Options lab |
-| Research projects and artifacts | Persistent research library |
-| Skills and desk playbooks | Specialist research workflows |
-
-## Safety and validation
-
-Vibe-Trading's own documentation warns that generated strategy code executes
-locally in a subprocess and remains network-capable for market-data loaders.
-Do not run untrusted strategies in an environment containing secrets or
-services they should not access.
-
-A backtest result is historical evidence, not a profitability guarantee.
-Paper trading is simulation, not broker execution. Oracle's deterministic
-risk checks remain authoritative and a no-trade decision remains valid.
+Vibe-Trading's generated strategy code can execute locally and may access the
+network. Do not enable untrusted code execution in an environment containing
+secrets. All AI research output remains advisory. Trade Oracle's deterministic
+risk checks remain authoritative; no live broker route is exposed.
 
 ## Attribution
 
 Vibe-Trading is distributed under the MIT License. Retain its copyright and
 license notice when redistributing the upstream package or any copied
-substantial portions. Its repository also contains additional third-party
-attribution notices for bundled factor definitions and fonts. Review the
-upstream LICENSE and NOTICE before vendoring source files.
+substantial portions. Review upstream LICENSE and NOTICE files before
+vendoring source code.
