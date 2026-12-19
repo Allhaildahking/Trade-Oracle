@@ -6,7 +6,7 @@ Install the API runtime and development tools:
 
 ```bash
 python -m pip install -e ".[dev,vibe-trading]"
-uvicorn app.main:app --app-dir backend --reload
+uvicorn app.main:app --app-dir backend --env-file .env --reload
 ```
 
 The web workspace is served at `http://127.0.0.1:8000/`; the OpenAPI page is
