@@ -115,14 +115,7 @@ $("alphaZooBtn").addEventListener("click",async()=>{
  finally{button.disabled=false;button.textContent="Load Alpha Zoo"}
 });
 
-$("vibeProjectsBtn").addEventListener("click",async()=>{
- const button=$("vibeProjectsBtn");button.disabled=true;button.textContent="Loading…";
- try{
-  const result=await api("/research/command",{method:"POST",body:JSON.stringify({data:{arguments:["project","list","--status","all"]}})});
-  $("vibeProjectsOutput").textContent=result.stdout||result.stderr||"No Vibe-Trading projects returned.";
- }catch(err){$("vibeProjectsOutput").textContent=err.message}
- finally{button.disabled=false;button.textContent="Load projects"}
-});
+
 
 async function pollAlphaBench(id){
  try{
