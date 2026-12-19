@@ -37,9 +37,11 @@ authenticated user ID:
 - `GET/POST /api/v1/research/projects`
 - `GET/POST /api/v1/research/artifacts`
 - `GET/POST /api/v1/journal`
+- `GET /api/v1/agents` and `POST /api/v1/agents/{role}/run` (Groq-backed, permission-limited research specialists)
+- `GET /api/v1/paper/orders`, `POST /api/v1/paper/orders`, and `POST /api/v1/paper/orders/{id}/close` (manual simulated fills; 1% risk cap)
 - `GET/POST /api/v1/paper/accounts`
-- `GET/POST /api/v1/portfolio/snapshots`
-- `GET/POST /api/v1/options/snapshots`
+- `GET/POST /api/v1/portfolio/snapshots` and `POST /api/v1/portfolio/analyze`
+- `GET/POST /api/v1/options/snapshots` and `POST /api/v1/options/analyze` (Black-Scholes-Merton estimates)
 - `GET/POST /api/v1/backtests` (chronological Oracle replay with historical PairBias and event-known-at inputs)
 - `GET /api/v1/modules`
 - `GET /api/v1/research/runtime`
