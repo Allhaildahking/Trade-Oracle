@@ -1,6 +1,8 @@
 name: Vibe-Trading runtime verification
 
 on:
+  push:
+    branches: ["integration/vibe-trading-platform"]
   workflow_dispatch:
     inputs:
       verify_market_provider:
