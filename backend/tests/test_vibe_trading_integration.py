@@ -19,13 +19,6 @@ from app.integrations.vibe_trading import (
         ["alpha", "list", "--json", "--limit", "100"],
         ["alpha", "show", "alpha101_001", "--brief"],
         ["alpha", "show", "momentum_12_1"],
-        ["project", "list"],
-        ["project", "search", "gold"],
-        ["project", "list", "--status", "active"],
-        ["portfolio", "show"],
-        ["portfolio", "history"],
-        ["portfolio", "history", "--limit", "200"],
-        ["portfolio", "sources"],
     ],
 )
 def test_read_only_research_commands_are_available(arguments: list[str]) -> None:
@@ -37,6 +30,10 @@ def test_read_only_research_commands_are_available(arguments: list[str]) -> None
 @pytest.mark.parametrize(
     "arguments",
     [
+        ["project", "list"],
+        ["project", "search", "gold"],
+        ["portfolio", "show"],
+        ["portfolio", "history"],
         ["run", "-p", "write a strategy"],
         ["paper", "order", "account-id"],
         ["paper", "create", "--label", "test"],
@@ -100,7 +97,8 @@ def test_runtime_environment_does_not_inherit_application_secrets() -> None:
         ["alpha", "list", "--out", "/tmp/manifest.json"],
         ["alpha", "list", "--limit", "999999"],
         ["alpha", "bench", "--zoo", "alpha101"],
-        ["project", "list", "--status", "all", "--delete"],
+        ["project", "list", "--status", "all"],
+        ["portfolio", "show", "--snapshot-id", "snapshot_123"],
         ["portfolio", "refresh"],
         ["portfolio", "show", "--snapshot-id", "../../secret"],
     ],
