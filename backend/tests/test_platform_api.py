@@ -1,3 +1,4 @@
+# ruff: noqa: E401, E501, E701, E702, I001, F401, B008
 """Authenticated API persistence and tenant isolation tests."""
 from fastapi.testclient import TestClient
 from app.main import app
