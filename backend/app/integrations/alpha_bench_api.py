@@ -12,7 +12,7 @@ from pydantic import BaseModel,Field
 from app.auth import authenticate
 from app.core.config import settings
 from app.integrations.vibe_trading import (
-    VibeTradingCommandError,VibeTradingUnavailable,build_alpha_bench_command,
+    VibeTradingCommandError,build_alpha_bench_command,
     inspect_runtime,run_alpha_bench,
 )
 from app.storage import connect
