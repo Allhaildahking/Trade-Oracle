@@ -119,6 +119,13 @@ def test_paper_orders_enforce_risk_and_record_realized_pnl(tmp_path, monkeypatch
             headers=headers, json={"exit_price": "102"})
         assert closed.status_code == 200
         assert closed.json()["realized_pnl"] == "100"
+        account_state = client.get("/api/v1/paper/accounts", headers=headers).json()["items"][0]
+        assert account_state["current_balance"] == "10100"
+        assert account_state["realized_pnl"] == "100"
+        unsupported = client.post("/api/v1/paper/accounts", headers=headers, json={
+            "name": "Euro", "currency": "EUR", "starting_balance": "1000"
+        })
+        assert unsupported.status_code == 422
 
 
 def test_backtest_result_is_persisted_for_authenticated_user(tmp_path, monkeypatch):
