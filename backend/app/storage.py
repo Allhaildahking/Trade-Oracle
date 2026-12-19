@@ -1,8 +1,11 @@
 # ruff: noqa: E401, E501, E701, E702, I001, F401, B008
 """Persistent tenant-scoped SQLite workspace."""
 from __future__ import annotations
-import os, sqlite3
+import os
+import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 def database_path() -> Path:
     raw=os.getenv("TRADE_ORACLE_DATABASE","data/trade_oracle.sqlite3")
@@ -11,13 +14,21 @@ def database_path() -> Path:
     path.parent.mkdir(parents=True,exist_ok=True)
     return path
 
-def connect() -> sqlite3.Connection:
-    db=sqlite3.connect(database_path(),timeout=15)
-    db.row_factory=sqlite3.Row
-    db.execute("PRAGMA foreign_keys=ON")
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA busy_timeout=15000")
-    return db
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    db = sqlite3.connect(database_path(), timeout=15)
+    db.row_factory = sqlite3.Row
+    try:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA busy_timeout=15000")
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 def initialize_database() -> None:
     with connect() as db:
