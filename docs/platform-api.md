@@ -40,6 +40,7 @@ authenticated user ID:
 - `GET/POST /api/v1/paper/accounts`
 - `GET/POST /api/v1/portfolio/snapshots`
 - `GET/POST /api/v1/options/snapshots`
+- `GET/POST /api/v1/backtests` (chronological Oracle replay with historical PairBias and event-known-at inputs)
 - `GET /api/v1/modules`
 - `GET /api/v1/research/runtime`
 - `POST /api/v1/research/command`
