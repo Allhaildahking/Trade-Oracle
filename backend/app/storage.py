@@ -39,6 +39,13 @@ def initialize_database() -> None:
         CREATE TABLE IF NOT EXISTS research_projects(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS projects_user_idx ON research_projects(user_id,updated_at);
         CREATE TABLE IF NOT EXISTS research_artifacts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,project_id TEXT REFERENCES research_projects(id) ON DELETE SET NULL,kind TEXT NOT NULL,title TEXT NOT NULL,payload_json TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS vibe_research_jobs(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL,config_json TEXT NOT NULL,status TEXT NOT NULL,
+          stdout TEXT NOT NULL DEFAULT '',stderr TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,started_at TEXT,completed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS vibe_jobs_user_idx ON vibe_research_jobs(user_id,created_at);
         CREATE TABLE IF NOT EXISTS backtest_runs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,engine TEXT NOT NULL,config_json TEXT NOT NULL,result_json TEXT,status TEXT NOT NULL,created_at TEXT NOT NULL,completed_at TEXT);
         CREATE TABLE IF NOT EXISTS journal_entries(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,entry_json TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS paper_accounts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,currency TEXT NOT NULL,starting_balance TEXT NOT NULL,created_at TEXT NOT NULL);
