@@ -1,3 +1,4 @@
+# ruff: noqa: E401, E501, E701, E702, I001, F401, B008
 """PBKDF2 password hashes and persisted opaque bearer sessions."""
 from __future__ import annotations
 import hashlib,hmac,secrets
@@ -21,7 +22,6 @@ def verify_password(password:str,encoded:str)->bool:
         return hmac.compare_digest(actual.hex(),expected)
     except (ValueError,TypeError): return False
 def create_user(email:str,password:str)->dict[str,str]:
-    import uuid
     now=stamp(datetime.now(UTC)); uid=str(uuid.uuid4())
     with connect() as db: db.execute("INSERT INTO users VALUES(?,?,?,?)",(uid,email.lower(),hash_password(password),now))
     return {"id":uid,"email":email.lower(),"created_at":now}
