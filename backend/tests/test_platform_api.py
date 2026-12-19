@@ -163,3 +163,35 @@ def test_backtest_result_is_persisted_for_authenticated_user(tmp_path, monkeypat
         assert result.json()["result"]["instrument"] == "XAUUSD"
         saved = client.get("/api/v1/backtests", headers=headers)
         assert len(saved.json()["items"]) == 1
+
+
+def test_specialist_agents_are_research_only_and_persist_reports(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import app.agents.api as agent_api
+
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(agent_api, "settings", SimpleNamespace(groq_api_key="test-key"))
+
+    class FakeReasoner:
+        def __init__(self, api_key):
+            assert api_key == "test-key"
+
+        def complete(self, *, system, user, temperature):
+            assert "no browser, shell, file, broker, order, account or execution tools" in system
+            assert temperature == 0.1
+            return "Risk review: insufficient evidence; paper test first."
+
+    monkeypatch.setattr(agent_api, "GroqReasoner", FakeReasoner)
+    with TestClient(app) as client:
+        registered = client.post("/api/v1/auth/register", json={
+            "email": "agent@example.com", "password": "correct-horse-123"
+        })
+        headers = {"Authorization": "Bearer " + registered.json()["access_token"]}
+        result = client.post("/api/v1/agents/risk_reviewer/run", headers=headers, json={
+            "context": {"symbol": "XAUUSD", "hypothesis": "breakout continuation"}
+        })
+        assert result.status_code == 201
+        assert result.json()["execution_authorized"] is False
+        assert "insufficient evidence" in result.json()["report"]
+        artifacts = client.get("/api/v1/research/artifacts", headers=headers).json()["items"]
+        assert artifacts[0]["kind"] == "agent_report"
