@@ -1,8 +1,8 @@
 """Safe adapter for the optional Vibe-Trading research runtime.
 
 Trade Oracle remains the system of record for signal validation and execution
-permissions. This adapter exposes Vibe-Trading's research-oriented CLI without
-granting access to its broker execution surfaces.
+permissions. This adapter exposes Vibe-Trading's bounded research CLI without
+granting access to its agent orchestration or broker execution surfaces.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Sequence
 PACKAGE_NAME = "vibe-trading-ai"
 EXECUTABLE_NAME = "vibe-trading"
 ALLOWED_COMMANDS = frozenset(
-    {"run", "alpha", "paper", "project", "portfolio", "options", "skills", "doctor"}
+    {"alpha", "paper", "project", "portfolio", "options", "skills", "doctor"}
 )
 MAX_TIMEOUT_SECONDS = 600
 MAX_OUTPUT_CHARS = 20_000
@@ -80,13 +80,14 @@ def build_research_command(
         raise VibeTradingCommandError("A Vibe-Trading command is required.")
 
     parts = list(arguments)
+    if any(not isinstance(part, str) or not part or "\x00" in part for part in parts):
+        raise VibeTradingCommandError("Command arguments must be non-empty strings.")
+
     command = parts[0]
     if command not in ALLOWED_COMMANDS:
         raise VibeTradingCommandError(
             f"'{command}' is not an enabled research command."
         )
-    if any(not isinstance(part, str) or not part or "\x00" in part for part in parts):
-        raise VibeTradingCommandError("Command arguments must be non-empty strings.")
 
     binary = executable or shutil.which(EXECUTABLE_NAME)
     if not binary:
@@ -104,9 +105,9 @@ def run_research_command(
 ) -> dict[str, str | int]:
     """Run one allowlisted research command without a shell.
 
-    This does not expose Vibe-Trading's live broker routes. Any future broker
-    execution integration must pass through Trade Oracle's independent
-    execution guard and explicit demo-account gate.
+    The agent orchestrator, API server, MCP server, and broker execution
+    surfaces are deliberately excluded. Any future execution integration must
+    pass through Trade Oracle's independent execution guard and demo gate.
     """
     if not enabled:
         raise VibeTradingUnavailable("Vibe-Trading integration is disabled.")
