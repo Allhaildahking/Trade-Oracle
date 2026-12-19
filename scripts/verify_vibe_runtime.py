@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import importlib.metadata
+import importlib.util
 import json
 import subprocess
+import sys
 import time
 
 
@@ -19,8 +21,17 @@ def main() -> int:
         raise SystemExit(f"Expected vibe-trading-ai 0.1.21, found {version}")
 
     from src.factors.registry import get_default_registry
-    from src.skills.multi_factor.zoo_signal_engine import ZooSignalEngine
-    if not callable(getattr(ZooSignalEngine, "from_zoo", None)):
+    src_spec = importlib.util.find_spec("src")
+    if src_spec is None or not src_spec.submodule_search_locations:
+        raise SystemExit("Vibe-Trading src package is not installed.")
+    source = __import__("pathlib").Path(next(iter(src_spec.submodule_search_locations))) / "skills" / "multi-factor" / "zoo_signal_engine.py"
+    spec = importlib.util.spec_from_file_location("trade_oracle_vibe_zoo_signal_engine", source)
+    if spec is None or spec.loader is None:
+        raise SystemExit("Upstream Alpha Zoo factor engine source is missing.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    if not callable(getattr(module.ZooSignalEngine, "from_zoo", None)):
         raise SystemExit("Upstream ZooSignalEngine.from_zoo API is unavailable.")
     registry = get_default_registry()
     ids = registry.list()
