@@ -53,6 +53,19 @@ $("backtestForm").addEventListener("submit",async e=>{
 async function loadBacktests(){
  try{const d=await api("/backtests");$("backtestHistory").innerHTML=d.items.map(x=>"<article class='workspace-item'><strong>"+escapeHtml(x.engine)+" · "+escapeHtml(x.status)+"</strong><small>"+new Date(x.created_at).toLocaleString()+"</small></article>").join("")||"<p class='empty'>No backtest runs saved.</p>"}catch(err){notify(err.message)}
 }
+
+$("agentForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Researching…";
+ try{
+  const context=JSON.parse($("agentContext").value);
+  const role=$("agentRole").value;
+  const result=await api("/agents/"+encodeURIComponent(role)+"/run",{method:"POST",body:JSON.stringify({context})});
+  $("agentResult").innerHTML="<article class='workspace-item'><strong>"+escapeHtml(role.replaceAll("_"," "))+"</strong><p>"+escapeHtml(result.report).replaceAll("\\n","<br>")+"</p><small>Saved to research · "+new Date(result.created_at).toLocaleString()+" · Advisory only</small></article>";
+  notify("Research report saved.");
+ }catch(err){notify(err instanceof SyntaxError?"Agent context must be valid JSON.":err.message)}
+ finally{button.disabled=false;button.textContent="Run research specialist"}
+});
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp();loadPaper();loadJournal();loadBacktests();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList")}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
 })();
