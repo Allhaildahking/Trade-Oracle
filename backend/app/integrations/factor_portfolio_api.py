@@ -1,4 +1,5 @@
 """Authenticated factor-to-portfolio workflow powered by Vibe-Trading's Alpha Zoo."""
+# ruff: noqa: E501, I001, B008
 from __future__ import annotations
 
 import importlib
