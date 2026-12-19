@@ -1,0 +1,151 @@
+"""Safe adapter for the optional Vibe-Trading research runtime.
+
+Trade Oracle remains the system of record for signal validation and execution
+permissions. This adapter exposes Vibe-Trading's research-oriented CLI without
+granting access to its broker execution surfaces.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from importlib.metadata import PackageNotFoundError, version
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from typing import Sequence
+
+PACKAGE_NAME = "vibe-trading-ai"
+EXECUTABLE_NAME = "vibe-trading"
+ALLOWED_COMMANDS = frozenset(
+    {"run", "alpha", "paper", "project", "portfolio", "options", "skills", "doctor"}
+)
+MAX_TIMEOUT_SECONDS = 600
+MAX_OUTPUT_CHARS = 20_000
+
+
+@dataclass(frozen=True, slots=True)
+class VibeTradingStatus:
+    enabled: bool
+    installed: bool
+    version: str | None
+    executable: str | None
+    home: str | None
+
+    def as_dict(self) -> dict[str, bool | str | None]:
+        return asdict(self)
+
+
+class VibeTradingUnavailable(RuntimeError):
+    """Raised when the optional Vibe-Trading runtime cannot be used."""
+
+
+class VibeTradingCommandError(ValueError):
+    """Raised when a command is outside the research-only allowlist."""
+
+
+def inspect_runtime(
+    *,
+    enabled: bool,
+    home: str | os.PathLike[str] | None = None,
+) -> VibeTradingStatus:
+    """Return installation status without starting a process or network call."""
+    executable = shutil.which(EXECUTABLE_NAME)
+    try:
+        installed_version = version(PACKAGE_NAME)
+    except PackageNotFoundError:
+        installed_version = None
+
+    configured_home = home or os.getenv("VIBE_TRADING_HOME")
+    resolved_home: str | None = None
+    if configured_home:
+        resolved_home = str(Path(configured_home).expanduser().resolve())
+
+    return VibeTradingStatus(
+        enabled=enabled,
+        installed=installed_version is not None and executable is not None,
+        version=installed_version,
+        executable=executable,
+        home=resolved_home,
+    )
+
+
+def build_research_command(
+    arguments: Sequence[str],
+    *,
+    executable: str | None = None,
+) -> list[str]:
+    """Validate and construct a research-only CLI invocation."""
+    if not arguments:
+        raise VibeTradingCommandError("A Vibe-Trading command is required.")
+
+    parts = list(arguments)
+    command = parts[0]
+    if command not in ALLOWED_COMMANDS:
+        raise VibeTradingCommandError(
+            f"'{command}' is not an enabled research command."
+        )
+    if any(not isinstance(part, str) or not part or "\x00" in part for part in parts):
+        raise VibeTradingCommandError("Command arguments must be non-empty strings.")
+
+    binary = executable or shutil.which(EXECUTABLE_NAME)
+    if not binary:
+        raise VibeTradingUnavailable("Install the 'vibe-trading' optional dependency.")
+
+    return [binary, *parts]
+
+
+def run_research_command(
+    arguments: Sequence[str],
+    *,
+    enabled: bool,
+    home: str | os.PathLike[str] | None = None,
+    timeout: int = 120,
+) -> dict[str, str | int]:
+    """Run one allowlisted research command without a shell.
+
+    This does not expose Vibe-Trading's live broker routes. Any future broker
+    execution integration must pass through Trade Oracle's independent
+    execution guard and explicit demo-account gate.
+    """
+    if not enabled:
+        raise VibeTradingUnavailable("Vibe-Trading integration is disabled.")
+
+    if not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
+        raise ValueError(f"timeout must be between 1 and {MAX_TIMEOUT_SECONDS} seconds.")
+
+    status = inspect_runtime(enabled=enabled, home=home)
+    if not status.installed or not status.executable:
+        raise VibeTradingUnavailable("Vibe-Trading is not installed in this environment.")
+
+    command = build_research_command(arguments, executable=status.executable)
+    working_directory = Path(status.home) if status.home else None
+    if working_directory is not None and not working_directory.is_dir():
+        raise VibeTradingUnavailable("VIBE_TRADING_HOME must point to an existing directory.")
+
+    environment = os.environ.copy()
+    if status.home:
+        environment["VIBE_TRADING_HOME"] = status.home
+
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=working_directory,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            shell=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise VibeTradingUnavailable("Vibe-Trading research command timed out.") from exc
+    except OSError as exc:
+        raise VibeTradingUnavailable("Vibe-Trading could not be started.") from exc
+
+    return {
+        "returncode": completed.returncode,
+        "stdout": completed.stdout[-MAX_OUTPUT_CHARS:],
+        "stderr": completed.stderr[-MAX_OUTPUT_CHARS:],
+    }
