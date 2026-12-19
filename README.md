@@ -10,7 +10,7 @@ Trade Oracle is a development-stage analytical engine, not a production trading 
 
 The MT5 execution path has automated tests but has **not yet been validated against a connected broker terminal**. A passing test suite does not establish execution reliability or profitability.
 
-The integration branch now contains an authenticated API and unified workspace UI, with tenant-scoped SQLite persistence for research projects, research artifacts, journals, paper-account records, portfolio snapshots and options snapshots. Paper trading uses a manual-fill simulator with a 1% risk cap; portfolio exposure and Black-Scholes-Merton options analytics are available; Groq-backed research specialists are restricted to writing reports. Vibe-Trading's full agent orchestration, factor-portfolio construction and automated paper fills remain unintegrated. Its Alpha Zoo registry and bounded strict benchmark runner are connected. There is no independently verified live-performance record.
+The integration branch now contains an authenticated API and unified workspace UI, with tenant-scoped SQLite persistence for research projects/artifacts, journals, backtest runs, paper accounts/orders, portfolio/options snapshots and Vibe Alpha Zoo benchmark jobs. Paper trading uses a manual-fill simulator with a 1% risk cap; portfolio exposure and Black-Scholes-Merton options analytics are available; Groq-backed research specialists are restricted to writing reports. Vibe-Trading's full agent orchestration, factor-portfolio construction and automated paper fills remain unintegrated. Its Alpha Zoo registry and bounded strict benchmark runner are connected. There is no independently verified live-performance record.
 
 ## Vibe-Trading integration
 
@@ -130,9 +130,9 @@ pytest
 ## Important limitations
 
 - Demo order placement has not yet been verified against a connected MT5 terminal.
-- No user-facing frontend or multi-user broker connection service exists.
+- Multi-user broker connections are not implemented; the web app uses private research accounts and simulated paper orders only.
 - No independently verified profitability or live track record exists.
-- Historical diagnostics do not reproduce the full live decision pipeline, including all fundamental and news filters.
+- Backtest quality depends on accurate historical candles, timestamped point-in-time PairBias history and economic-event known-at timestamps; incomplete history can invalidate results.
 - Data availability, provider limits, broker contract specifications, and third-party service terms affect operation.
 
 Trade Oracle is a research and analysis tool, not financial advice. Any live use would require independent validation, realistic execution-cost testing, and risk controls. The current execution implementation is intentionally restricted to demo accounts.
