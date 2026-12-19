@@ -2,7 +2,7 @@
 
 ## Run locally
 
-Install the API runtime and development tools:
+Install the API runtime, development tools and optional upstream research runtime:
 
 ```bash
 python -m pip install -e ".[dev,vibe-trading]"
@@ -44,6 +44,7 @@ authenticated user ID:
 - `GET/POST /api/v1/options/snapshots` and `POST /api/v1/options/analyze` (Black-Scholes-Merton estimates)
 - `GET/POST /api/v1/backtests` (chronological Oracle replay with historical PairBias and event-known-at inputs)
 - `GET /api/v1/modules`
+- `GET/POST /api/v1/research/alpha-bench` and `GET /api/v1/research/alpha-bench/{job_id}` (single-worker, persistent Vibe Alpha Zoo benchmark jobs)
 - `GET /api/v1/research/runtime`
 - `POST /api/v1/research/command`
 
