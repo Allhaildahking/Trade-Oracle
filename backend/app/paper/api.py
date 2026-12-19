@@ -35,15 +35,16 @@ def create_order(body:PaperOrderInput,user:dict[str,str]=Depends(authenticate))-
         qty=Decimal(body.quantity); mult=Decimal(body.multiplier); entry=Decimal(body.entry_price)
         stop=Decimal(body.stop_loss); target=Decimal(body.take_profit)
         if side not in {"BUY","SELL"}: raise ValueError("side must be BUY or SELL")
-        if min(qty,mult,entry,stop,target)<=0: raise ValueError("quantity, multiplier and prices must be positive")
+        if not all(value.is_finite() and value > 0 for value in (qty,mult,entry,stop,target)): raise ValueError("quantity, multiplier and prices must be positive finite numbers")
         if side=="BUY" and not stop<entry<target: raise ValueError("BUY requires stop < entry < target")
         if side=="SELL" and not target<entry<stop: raise ValueError("SELL requires target < entry < stop")
         risk=abs(entry-stop)*qty*mult
         with connect() as db:
             account=db.execute("SELECT * FROM paper_accounts WHERE id=? AND user_id=?",(body.account_id,user["id"])).fetchone()
             if account is None: raise HTTPException(404,"Paper account not found.")
-            realized=db.execute("SELECT COALESCE(SUM(CAST(realized_pnl AS REAL)),0) AS pnl FROM paper_orders WHERE account_id=? AND user_id=? AND status='CLOSED'",(body.account_id,user["id"])).fetchone()["pnl"]
-            balance=Decimal(account["starting_balance"])+Decimal(str(realized))
+            closed_rows=db.execute("SELECT realized_pnl FROM paper_orders WHERE account_id=? AND user_id=? AND status='CLOSED'",(body.account_id,user["id"])).fetchall()
+            realized=sum((Decimal(row["realized_pnl"]) for row in closed_rows),Decimal("0"))
+            balance=Decimal(account["starting_balance"])+realized
             if balance<=0 or risk>balance*Decimal("0.01"): raise ValueError("paper order risk exceeds the 1% account-equity limit")
             opened=datetime.now(UTC).isoformat(); order_id=str(uuid.uuid4())
             db.execute("INSERT INTO paper_orders(id,user_id,account_id,symbol,side,quantity,multiplier,entry_price,stop_loss,take_profit,status,opened_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
