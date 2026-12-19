@@ -12,7 +12,7 @@ uvicorn app.main:app --app-dir backend --env-file .env --reload
 To enable the upstream Vibe-Trading Alpha Zoo registry and benchmark worker,
 also install `.[vibe-trading]`, configure its own provider credentials, set
 `VIBE_TRADING_ENABLED=true`, and optionally set `VIBE_TRADING_HOME` to an
-existing Vibe-Trading home directory.
+existing Vibe-Trading home directory outside the Trade Oracle repository.
 
 The workspace is served at `http://127.0.0.1:8000/`; OpenAPI is at
 `/api/docs`. SQLite defaults to `data/trade_oracle.sqlite3`. Set
