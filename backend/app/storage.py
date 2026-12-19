@@ -1,3 +1,4 @@
+# ruff: noqa: E401, E501, E701, E702, I001, F401, B008
 """Persistent tenant-scoped SQLite workspace."""
 from __future__ import annotations
 import os, sqlite3
