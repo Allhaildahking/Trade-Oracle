@@ -33,10 +33,18 @@ $("paperForm").addEventListener("submit",async e=>{e.preventDefault();try{await 
 function loadPaper(){loadList("/paper/accounts","paperList",x=>"<article class='workspace-item'><strong>"+escapeHtml(x.name)+"</strong><span>"+escapeHtml(x.currency)+" "+escapeHtml(x.starting_balance)+"</span></article>")}
 $("journalForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/journal",{method:"POST",body:JSON.stringify({data:{title:$("journalTitle").value,note:$("journalNote").value}})});e.target.reset();loadJournal();notify("Journal entry saved.")}catch(err){notify(err.message)}});
 function loadJournal(){loadList("/journal","journalList",x=>"<article class='workspace-item'><strong>"+escapeHtml(x.entry.title||"Journal entry")+"</strong><p>"+escapeHtml(x.entry.note||"")+"</p><small>"+new Date(x.created_at).toLocaleString()+"</small></article>")}
-async function saveSnapshot(path,input,target){try{const data=JSON.parse($(input).value);await api(path,{method:"POST",body:JSON.stringify({data})});$(input).value="";notify("Snapshot saved.");loadSnapshotList(path,target)}catch(err){notify(err instanceof SyntaxError?"Enter valid JSON.":err.message)}}
+async function saveSnapshot(path,input,target,listPath){
+ try{
+  const data=JSON.parse($(input).value);
+  const saved=await api(path,{method:"POST",body:JSON.stringify({data})});
+  $(input).value="";
+  $(target).innerHTML="<article class='workspace-item'><strong>Analysis saved</strong><pre>"+escapeHtml(JSON.stringify(saved.result,null,2))+"</pre></article>";
+  notify("Analysis calculated and saved.");loadSnapshotList(listPath,target);
+ }catch(err){notify(err instanceof SyntaxError?"Enter valid JSON.":err.message)}
+}
 function loadSnapshotList(path,target){loadList(path,target,x=>"<article class='workspace-item'><strong>"+new Date(x.created_at).toLocaleString()+"</strong><pre>"+escapeHtml(JSON.stringify(x.snapshot,null,2))+"</pre></article>")}
-$("portfolioForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/portfolio/snapshots","portfolioData","portfolioList")});
-$("optionsForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/options/snapshots","optionsData","optionsList")});
+$("portfolioForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/portfolio/analyze","portfolioData","portfolioList","/portfolio/snapshots")});
+$("optionsForm").addEventListener("submit",e=>{e.preventDefault();saveSnapshot("/options/analyze","optionsData","optionsList","/options/snapshots")});
 
 $("backtestForm").addEventListener("submit",async e=>{
  e.preventDefault();
