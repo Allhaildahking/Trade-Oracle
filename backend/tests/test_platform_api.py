@@ -243,7 +243,7 @@ def test_alpha_bench_jobs_are_authenticated_and_persisted(tmp_path, monkeypatch)
         vibe_trading_enabled=True, vibe_trading_home=""
     ))
     monkeypatch.setattr(bench_api, "inspect_runtime", lambda **kwargs: SimpleNamespace(
-        enabled=True, installed=True, executable="/usr/bin/vibe-trading", home=None
+        enabled=True, installed=True, executable="/usr/bin/vibe-trading", home=str(tmp_path)
     ))
     monkeypatch.setattr(bench_api, "build_alpha_bench_command", lambda **kwargs: ["vibe-trading"])
     monkeypatch.setattr(bench_api, "_executor", SimpleNamespace(submit=lambda *args: None))
