@@ -202,3 +202,20 @@ def test_specialist_agents_are_research_only_and_persist_reports(tmp_path, monke
         assert "insufficient evidence" in result.json()["report"]
         artifacts = client.get("/api/v1/research/artifacts", headers=headers).json()["items"]
         assert artifacts[0]["kind"] == "agent_report"
+
+
+def test_sessions_and_research_survive_api_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as first:
+        registered = first.post("/api/v1/auth/register", json={
+            "email": "persist@example.com", "password": "correct-horse-123"
+        })
+        headers = {"Authorization": "Bearer " + registered.json()["access_token"]}
+        created = first.post("/api/v1/research/projects", headers=headers, json={
+            "name": "Persistent project", "description": "must survive restart"
+        })
+        assert created.status_code == 201
+    with TestClient(app) as second:
+        assert second.get("/api/v1/auth/me", headers=headers).status_code == 200
+        projects = second.get("/api/v1/research/projects", headers=headers).json()["items"]
+        assert [item["name"] for item in projects] == ["Persistent project"]
