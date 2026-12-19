@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.agents.api import router as agents_router
 from app.analytics.api import router as analytics_router
 from app.backtesting.api import router as backtesting_router
+from app.integrations.alpha_bench_api import mark_interrupted_jobs, router as alpha_bench_router
 from app.paper.api import router as paper_router
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
@@ -23,6 +24,7 @@ from app.storage import connect,initialize_database
 
 app=FastAPI(title="Trade Oracle",version="0.2.0",docs_url="/api/docs")
 app.include_router(backtesting_router)
+app.include_router(alpha_bench_router)
 app.include_router(agents_router)
 app.include_router(analytics_router)
 app.include_router(paper_router)
@@ -51,7 +53,9 @@ class PaperAccountInput(BaseModel):
     currency:str=Field(default="USD",min_length=3,max_length=3)
     starting_balance:str=Field(pattern=r"^\d{1,12}(\.\d{1,4})?$")
 @app.on_event("startup")
-def startup()->None: initialize_database()
+def startup()->None:
+    initialize_database()
+    mark_interrupted_jobs()
 @app.get("/api/v1/health")
 def health()->dict[str,str]: return {"status":"ok","service":"trade-oracle"}
 @app.post("/api/v1/auth/register",status_code=201)
