@@ -10,7 +10,7 @@ Trade Oracle is a development-stage analytical engine, not a production trading 
 
 The MT5 execution path has automated tests but has **not yet been validated against a connected broker terminal**. A passing test suite does not establish execution reliability or profitability.
 
-There is no user-facing web application and no independently verified live-performance record.
+The integration branch now contains an authenticated API and unified workspace UI, with tenant-scoped SQLite persistence for research projects, research artifacts, journals, paper-account records, portfolio snapshots and options snapshots. Backtest job orchestration, paper fills, portfolio analytics, options pricing and specialist-agent workers remain unfinished. There is no independently verified live-performance record.
 
 ## Vibe-Trading integration
 
@@ -33,7 +33,7 @@ and MCP server are not exposed through this adapter. See
 
 ## Frontend
 
-A responsive, read-only local dashboard is available in \`frontend/\`. Open \`frontend/index.html\` in a browser and import a JSON analysis report to review scanner decisions and proposed levels. It does not connect to MT5 or submit orders. See [Frontend guide](docs/frontend.md).
+The authenticated workspace is served by the FastAPI application. Start it with \`uvicorn app.main:app --app-dir backend\` after installing \`.[dev]\`. It includes account registration/login and persistent research, journal, paper-account and portfolio/options snapshot records. It does not submit broker orders. See [Platform API](docs/platform-api.md).
 
 ## Analysis pipeline
 
