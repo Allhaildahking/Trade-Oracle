@@ -1,4 +1,4 @@
-# ruff: noqa: E501, E701, E702, B008
+# ruff: noqa: E501, E701, E702, I001, B008
 """Authenticated HTTP adapter for the existing chronological Oracle backtester."""
 from __future__ import annotations
 import json
