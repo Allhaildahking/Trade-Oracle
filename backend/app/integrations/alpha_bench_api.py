@@ -70,6 +70,8 @@ def create_job(body:AlphaBenchRequest,user:dict[str,str]=Depends(authenticate))-
         raise HTTPException(503,"Enable VIBE_TRADING_ENABLED to run upstream factor benchmarks.")
     if not runtime.installed or not runtime.executable:
         raise HTTPException(503,"Install the optional .[vibe-trading] runtime before running Alpha Zoo benchmarks.")
+    if not runtime.home:
+        raise HTTPException(503,"Set VIBE_TRADING_HOME to a dedicated directory outside the Trade Oracle repository.")
     config=body.model_dump()
     try:
         build_alpha_bench_command(**config,executable=runtime.executable)
