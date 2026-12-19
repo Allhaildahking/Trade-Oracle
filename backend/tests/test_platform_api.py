@@ -232,3 +232,42 @@ def test_unified_frontend_is_served_by_api(tmp_path, monkeypatch):
         assert script.status_code == 200
         assert "api/v1" in script.text
         assert stylesheet.status_code == 200
+
+
+def test_alpha_bench_jobs_are_authenticated_and_persisted(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import app.integrations.alpha_bench_api as bench_api
+
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(bench_api, "settings", SimpleNamespace(
+        vibe_trading_enabled=True, vibe_trading_home=""
+    ))
+    monkeypatch.setattr(bench_api, "inspect_runtime", lambda **kwargs: SimpleNamespace(
+        enabled=True, installed=True, executable="/usr/bin/vibe-trading", home=None
+    ))
+    monkeypatch.setattr(bench_api, "build_alpha_bench_command", lambda **kwargs: ["vibe-trading"])
+    monkeypatch.setattr(bench_api, "_executor", SimpleNamespace(submit=lambda *args: None))
+    with TestClient(app) as client:
+        assert client.post("/api/v1/research/alpha-bench", json={
+            "zoo": "alpha101", "universe": "csi300", "period": "2020-2025"
+        }).status_code == 401
+        registered = client.post("/api/v1/auth/register", json={
+            "email": "bench@example.com", "password": "correct-horse-123"
+        })
+        headers = {"Authorization": "Bearer " + registered.json()["access_token"]}
+        created = client.post("/api/v1/research/alpha-bench", headers=headers, json={
+            "zoo": "alpha101", "universe": "csi300", "period": "2020-2025"
+        })
+        assert created.status_code == 202
+        assert created.json()["status"] == "queued"
+        jobs = client.get("/api/v1/research/alpha-bench", headers=headers).json()["items"]
+        assert len(jobs) == 1
+        assert jobs[0]["config"]["strict"] is True
+        second_user = client.post("/api/v1/auth/register", json={
+            "email": "bench-two@example.com", "password": "correct-horse-456"
+        })
+        second_headers = {"Authorization": "Bearer " + second_user.json()["access_token"]}
+        conflict = client.post("/api/v1/research/alpha-bench", headers=second_headers, json={
+            "zoo": "alpha101", "universe": "csi300", "period": "2020-2025"
+        })
+        assert conflict.status_code == 409
