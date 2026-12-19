@@ -2,10 +2,11 @@
 # ruff: noqa: E501, I001, B008
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import json
 import math
 import re
+import sys
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -36,7 +37,16 @@ class FactorPortfolioRequest(BaseModel):
 def _load_engine():
     """Load the documented upstream factor engine lazily."""
     try:
-        module = importlib.import_module("src.skills.multi_factor.zoo_signal_engine")
+        src_spec = importlib.util.find_spec("src")
+        if src_spec is None or not src_spec.submodule_search_locations:
+            raise ImportError("Vibe-Trading src package is not installed")
+        source = Path(next(iter(src_spec.submodule_search_locations))) / "skills" / "multi-factor" / "zoo_signal_engine.py"
+        spec = importlib.util.spec_from_file_location("trade_oracle_vibe_zoo_signal_engine", source)
+        if spec is None or spec.loader is None:
+            raise ImportError("Vibe-Trading Alpha Zoo signal engine file is missing")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
         return module.ZooSignalEngine
     except (ImportError, AttributeError) as exc:
         raise HTTPException(
