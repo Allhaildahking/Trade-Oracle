@@ -22,23 +22,19 @@ PACKAGE_NAME = "vibe-trading-ai"
 EXECUTABLE_NAME = "vibe-trading"
 # Only read-only CLI subcommands are exposed. Top-level names alone are not
 # a security boundary: paper orders and project creation mutate local state.
+# VIBE_TRADING_HOME is a shared runtime directory in this deployment. Until
+# per-user homes exist, only static Alpha Zoo metadata may be read through it.
 READ_ONLY_SUBCOMMANDS = {
     "alpha": frozenset({"list", "show"}),
-    "project": frozenset({"list", "show", "search"}),
-    "portfolio": frozenset({"show", "history", "changes", "sources"}),
 }
 SAFE_OPTIONS = {
-    ("alpha", "list"): {"--json": None, "--limit": "int", "--zoo": "text", "--theme": "text", "--universe": "text"},
+    ("alpha", "list"): {
+        "--json": None, "--limit": "int", "--zoo": "enum",
+        "--theme": "text", "--universe": "enum",
+    },
     ("alpha", "show"): {"--brief": None},
-    ("project", "list"): {"--status": "enum"},
-    ("project", "search"): {"--target": "enum", "--project": "id", "--limit": "int"},
-    ("portfolio", "show"): {"--snapshot-id": "id"},
-    ("portfolio", "history"): {"--limit": "int"},
-    ("portfolio", "changes"): {"--currency": "text", "--snapshot-id": "id", "--baseline-id": "id"},
 }
 SAFE_ENUMS = {
-    "--status": frozenset({"active", "archived", "all"}),
-    "--target": frozenset({"projects", "ideas", "notes"}),
     "--zoo": frozenset({"alpha101", "gtja191", "qlib158", "academic", "fundamental"}),
     "--universe": frozenset({"equity_us", "equity_cn", "equity_hk", "equity_in", "equity_kr", "crypto", "futures"}),
 }
@@ -156,8 +152,8 @@ def build_research_command(
         else:
             positional.append(argument)
             index += 1
-    required = {("alpha", "show"): 1, ("project", "show"): 1}
-    maximum_positional = {("alpha", "show"): 1, ("project", "show"): 1, ("project", "search"): 1}
+    required = {("alpha", "show"): 1}
+    maximum_positional = {("alpha", "show"): 1}
     if len(positional) < required.get((command, subcommand), 0) or len(positional) > maximum_positional.get((command, subcommand), 0):
         raise VibeTradingCommandError("Unexpected positional arguments for this read-only command.")
     if positional and not all(re.fullmatch(r"[A-Za-z0-9_. -]{1,200}", value) for value in positional):
