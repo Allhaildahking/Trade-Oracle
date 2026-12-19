@@ -12,8 +12,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import PackageNotFoundError, version
 import os
-import re
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
