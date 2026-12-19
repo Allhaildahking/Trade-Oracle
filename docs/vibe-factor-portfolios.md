@@ -18,6 +18,8 @@ python scripts/verify_vibe_runtime.py
 python scripts/verify_vibe_runtime.py --provider-smoke
 ```
 
+For the authenticated API and workspace UI, also set `VIBE_TRADING_ENABLED=true` and restart Trade Oracle.
+
 The smoke test checks the installed package version, actual bundled Alpha Zoo
 registry, CLI command and (when requested) a live no-key Yahoo Finance data
 response. A successful registry check is not proof that every optional provider
