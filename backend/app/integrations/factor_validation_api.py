@@ -49,6 +49,7 @@ class ValidationGates(BaseModel):
 
 class FrozenStrategyImportInput(BaseModel):
     manifest: dict[str, Any]
+    manifest_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     dataset_csv: str = Field(min_length=1, max_length=10_000_000)
     validation: dict[str, Any]
 
@@ -601,7 +602,8 @@ def export_strategy_artifact(
     if _sha256(validation_json) != manifest.get("validation_sha256"):
         raise HTTPException(409, "Frozen validation report integrity check failed.")
     if artifact == "manifest":
-        content, media_type, extension = manifest_json, "application/json", "json"
+        content = _canonical({"manifest": manifest, "manifest_sha256": row["manifest_sha256"]})
+        media_type, extension = "application/json", "json"
     elif artifact == "validation":
         content, media_type, extension = validation_json, "application/json", "json"
     else:
@@ -686,6 +688,8 @@ def import_frozen_strategy(
             raise ValueError("Imported validation report does not match the manifest hash.")
         manifest_json = _canonical(manifest)
         manifest_sha = _sha256(manifest_json)
+        if manifest_sha != body.manifest_sha256:
+            raise ValueError("Imported manifest does not match its exported SHA-256.")
         if not isinstance(body.validation.get("paper_ready"), bool):
             raise ValueError("Validation report is missing its paper_ready decision.")
     except HTTPException:
