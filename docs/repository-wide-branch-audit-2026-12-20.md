@@ -79,7 +79,7 @@ The all-instrument fail-closed news outage branch (#22) was superseded by the la
 - PostgreSQL CI integration test must pass on the latest PR #31 head.
 - Latest preview deploy must finish and health-check successfully.
 - Fresh registration/login and persistence across a redeploy must be verified on the live preview.
-- `VIBE_TRADING_HOME` must be configured for the Alpha Zoo benchmark endpoint; the current preview has Vibe-Trading enabled but does not yet define that directory.
+- `VIBE_TRADING_HOME=/tmp/trade-oracle-vibe` and the shared Neon `DATABASE_URL` are now configured on the PR #30 integration preview (without triggering a premature deploy). Startup creates the directory and rejects paths inside the repository; verify benchmark availability after the PostgreSQL hardening code is merged and deployed.
 - Add/verify backup and restore procedures, login rate limiting, email verification and password recovery before production.
 - No frozen strategy manifest and sufficient historical dataset have been supplied, so no strategy-specific stress result or paper-performance claim is made.
 - No live broker execution is authorized.
