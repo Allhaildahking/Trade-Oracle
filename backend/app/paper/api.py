@@ -65,6 +65,8 @@ def close_order(order_id:str,body:CloseOrderInput,user:dict[str,str]=Depends(aut
         entry=Decimal(row["entry_price"]); qty=Decimal(row["quantity"]); mult=Decimal(row["multiplier"])
         pnl=(exit_price-entry)*qty*mult*(Decimal("1") if row["side"]=="BUY" else Decimal("-1"))
         closed=datetime.now(UTC).isoformat()
-        db.execute("UPDATE paper_orders SET exit_price=?,realized_pnl=?,status='CLOSED',closed_at=? WHERE id=? AND user_id=?",
+        updated = db.execute("UPDATE paper_orders SET exit_price=?,realized_pnl=?,status='CLOSED',closed_at=? WHERE id=? AND user_id=? AND status='OPEN'",
                    (str(exit_price),str(pnl),closed,order_id,user["id"]))
+        if updated.rowcount != 1:
+            raise HTTPException(409,"Paper order was already closed.")
     return {"id":order_id,"status":"CLOSED","exit_price":str(exit_price),"realized_pnl":str(pnl),"closed_at":closed}
