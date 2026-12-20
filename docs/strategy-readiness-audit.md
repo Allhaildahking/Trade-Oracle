@@ -1,6 +1,6 @@
 # Frozen strategy readiness audit
 
-Audit target: `integration/vibe-trading-platform` plus the isolated PostgreSQL hardening branch (2026-12-20).
+Audit target: `main` after PR #31 (PostgreSQL hardening) and PR #30 (Vibe-Trading platform) were merged on 2026-12-20.
 
 ## Evidence verified
 
@@ -45,13 +45,18 @@ Audit target: `integration/vibe-trading-platform` plus the isolated PostgreSQL h
 
 ## Execution blockers
 
-The isolated PostgreSQL preview database has just been provisioned and is intentionally empty; no user strategy manifest, promoted paper strategy or attached paper account has been imported. The previous free Render preview used local SQLite without a persistent disk, so account continuity across restarts cannot be relied on. The available public-provider smoke response has only 10 bars for one ticker. No live paper results or strategy-specific stress metrics can responsibly be calculated from that evidence.
+The dedicated Neon PostgreSQL database is connected to the merged Render integration preview and is intentionally empty; no user strategy manifest, promoted paper strategy or attached paper account has been imported. The previous free Render preview used local SQLite without a persistent disk, so its old account continuity cannot be relied on. The public-provider smoke response contains only 10 AAPL bars, which proves connectivity but is not sufficient history for strategy evaluation. No live paper results or strategy-specific stress metrics can responsibly be calculated from that evidence.
 
 ## Additional release checks
 
-- A PostgreSQL adapter has been added on `audit/postgres-release-hardening`; it preserves SQLite for local tests and uses `DATABASE_URL` for the hosted preview. This is not considered verified until a real Render deployment passes registration, login, tenant-isolation, research-write, paper-write, and restart-persistence checks.
+- The PostgreSQL adapter is merged into `main`; SQLite remains for local development. Production mode now refuses to start without `DATABASE_URL`.
+- GitHub CI passed 366 tests (2 skipped) and a separate PostgreSQL HTTP integration test covering registration, login, duplicate-email rejection, tenant isolation, research persistence, paper-account writes and cascade cleanup.
+- The merged Render preview completed startup against Neon and its health endpoint returned HTTP 200. Hosted registration/login, research/paper writes and persistence across a Render redeploy still need a user-facing smoke test; the hosted database remains empty.
 - Factor validation turnover accounting was corrected to accumulate traded notional rather than raw weight changes; the reported turnover multiple is now normalized by starting capital across folds.
-- Manual paper-order close now uses a conditional update so concurrent/repeated close requests cannot both close the same ticket.
+- Manual paper-order close uses a conditional update so concurrent/repeated close requests cannot both close the same ticket.
+- Paper strategy monitoring acquires a database write/row lock before reading mutable state, serializing concurrent updates.
+- Startup recovers queued/running Alpha Zoo jobs left by process restarts and validates/creates an external `VIBE_TRADING_HOME` directory.
+- Daily factor validation rejects multiple intraday bars on the same UTC day.
 
 ## Decision
 
