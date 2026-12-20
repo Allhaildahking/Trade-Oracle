@@ -161,6 +161,59 @@ $("marketDataForm").addEventListener("submit",async e=>{
  }catch(err){notify(err.message);$("marketDataStatus").textContent=err.message}
  finally{button.disabled=false;button.textContent="Fetch data into factor builder"}
 });
+$("factorValidationForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Freezing inputs & validating…";
+ try{
+  const data=JSON.parse($("factorData").value);
+  const payload={
+   factor_ids:$("factorIds").value.split(",").map(x=>x.trim()).filter(Boolean),
+   data,
+   long_count:Number($("factorLongCount").value),
+   short_count:Number($("factorShortCount").value),
+   max_weight:Number($("factorMaxWeight").value),
+   optimizer:$("factorOptimizer").value,
+   standardize:true,
+   project_id:$("factorProjectId").value.trim()||null,
+   train_bars:Number($("wfTrainBars").value),
+   test_bars:Number($("wfTestBars").value),
+   folds:Number($("wfFolds").value),
+   rebalance_every:Number($("wfRebalance").value),
+   starting_capital:Number($("wfCapital").value),
+   costs:{
+    commission_bps_per_side:Number($("wfCommission").value),
+    spread_bps_per_side:Number($("wfSpread").value),
+    slippage_bps_per_side:Number($("wfSlippage").value),
+    market_impact_bps_per_side:Number($("wfImpact").value),
+    borrow_bps_annual:Number($("wfBorrow").value),
+    max_participation_pct:Number($("wfParticipation").value)
+   },
+   gates:{
+    min_net_return_pct:0,
+    min_annualized_sharpe:Number($("wfMinSharpe").value),
+    max_drawdown_pct:Number($("wfMaxDrawdown").value),
+    min_profit_factor:Number($("wfMinPF").value),
+    min_positive_fold_ratio:Number($("wfPositiveFolds").value)
+   }
+  };
+  const result=await api("/research/factor-strategies",{method:"POST",body:JSON.stringify(payload)});
+  const v=result.validation;
+  const gateRows=Object.entries(v.gates).map(([key,passed])=>"<li>"+escapeHtml(key.replaceAll("_"," "))+": <strong>"+(passed?"PASS":"FAIL")+"</strong></li>").join("");
+  const promote=result.paper_ready?"<button class='button primary' data-promote-manifest='"+escapeHtml(result.id)+"'>Promote to paper strategy</button>":"<p class='footnote'>Paper promotion blocked until every acceptance gate passes.</p>";
+  $("factorValidationResult").innerHTML="<article class='workspace-item'><strong>"+(result.paper_ready?"PAPER ELIGIBLE":"VALIDATION FAILED")+" · "+escapeHtml(result.id)+"</strong><p>Net OOS return: "+v.net_return_pct+"% · Sharpe: "+v.annualized_sharpe+" · Max drawdown: "+v.max_drawdown_pct+"% · Profit factor: "+(v.profit_factor??"undefined")+"</p><p>Cost total: $"+v.total_cost+" · Cost drag: "+v.total_cost_pct_of_starting_capital+"% · Rebalances: "+v.rebalance_count+"</p><ul>"+gateRows+"</ul><details><summary>Frozen manifest & fold evidence</summary><p>Manifest SHA-256: <code>"+escapeHtml(result.manifest_sha256)+"</code></p><p>Dataset SHA-256: <code>"+escapeHtml(result.dataset_sha256)+"</code></p><pre>"+escapeHtml(JSON.stringify({manifest:result.manifest,validation:v},null,2))+"</pre></details>"+promote+"<p class='footnote'>Immutable manifest. Hashes bind the factor rules, costs, validation gates, runtime version and exact OHLCV dataset. No execution was authorized.</p></article>";
+  notify(result.paper_ready?"Walk-forward passed. Review the frozen manifest before promoting.":"Walk-forward completed; one or more gates failed.");
+ }catch(err){notify(err instanceof SyntaxError?"Market data must be valid JSON.":err.message);$("factorValidationResult").textContent=err.message}
+ finally{button.disabled=false;button.textContent="Freeze manifest & run walk-forward"}
+});
+$("factorValidationResult").addEventListener("click",async e=>{
+ const button=e.target.closest("[data-promote-manifest]");if(!button)return;
+ button.disabled=true;button.textContent="Promoting…";
+ try{
+  const result=await api("/research/factor-strategies/"+encodeURIComponent(button.dataset.promoteManifest)+"/promote-to-paper",{method:"POST"});
+  button.textContent="Ready for paper · "+result.id;
+  notify("Paper strategy record created. No orders were placed.");
+ }catch(err){button.disabled=false;notify(err.message)}
+});
 $("factorPortfolioForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const button=e.target.querySelector("button");button.disabled=true;button.textContent="Building portfolio…";
