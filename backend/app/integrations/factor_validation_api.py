@@ -516,7 +516,7 @@ def _read_manifest(row: Any) -> dict[str, Any]:
         "dataset_sha256": row["dataset_sha256"],
         "integrity": {"manifest_valid": manifest_valid, "dataset_valid": dataset_valid, "validation_valid": validation_valid},
         "validation": validation,
-        "paper_ready": bool(manifest_valid and dataset_valid and validation_valid and validation.get("paper_ready")),
+        "paper_ready": bool(row["status"] == "PAPER_READY" and manifest_valid and dataset_valid and validation_valid and validation.get("paper_ready")),
         "execution_authorized": False,
     }
 
@@ -558,7 +558,7 @@ def promote_to_paper(
     """Create a paper-strategy record only after a passing, integrity-checked validation."""
     with connect() as db:
         row = db.execute(
-            """SELECT id,status,manifest_json,dataset_json,dataset_sha256,
+            """SELECT id,status,created_at,manifest_json,dataset_json,dataset_sha256,
             manifest_sha256,validation_json FROM strategy_manifests
             WHERE id=? AND user_id=?""",
             (manifest_id, user["id"]),
