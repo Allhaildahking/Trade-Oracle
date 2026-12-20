@@ -411,7 +411,7 @@ def get_performance_report(
             "net_return_pct": round(net_return, 8),
             "annualized_sharpe": round(sharpe, 8),
             "max_drawdown_pct": round(max_drawdown * 100.0, 8),
-            "win_rate_pct": round(positive_days / len(returns) * 100.0, 4),
+            "positive_day_rate_pct": round(positive_days / len(returns) * 100.0, 4),
             "turnover_notional": round(turnover, 8),
             "turnover_multiple": round(turnover / starting_equity, 8),
             "fees_paid": round(fees_paid, 8),
