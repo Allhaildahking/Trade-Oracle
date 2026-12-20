@@ -1,11 +1,12 @@
+# ruff: noqa: E501
 """Tenant-scoped persistent workspace storage (SQLite locally, PostgreSQL when configured)."""
 from __future__ import annotations
 
-import os
-import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+import os
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 import psycopg
