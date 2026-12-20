@@ -1,6 +1,6 @@
 # Frozen strategy readiness audit
 
-Audit target: `integration/vibe-trading-platform` at `a87a24e826260da708b1a026884c8ad0d6891f13`.
+Audit target: `integration/vibe-trading-platform` plus the isolated PostgreSQL hardening branch (2026-12-20).
 
 ## Evidence verified
 
@@ -9,7 +9,7 @@ Audit target: `integration/vibe-trading-platform` at `a87a24e826260da708b1a02688
 - Validation is chronological: expanding warm-up, sequential non-overlapping OOS folds, signals formed using data through a close, simulated fills at the next open, and returns measured next-open to following-open.
 - The frozen cost model includes commission, spread, slippage, volume-scaled market impact, prior-day dollar-volume participation limits and short borrow. The defaults are assumptions, not broker quotes.
 - Factor construction uses the installed Alpha Zoo signal engine and upstream equal-volatility optimizer. Construction itself is not a backtest and does not include costs.
-- The paper monitor persists accepted daily bars, rejects duplicate/stale dates, simulates next-open fills, and maintains isolated cash, positions, fees and equity state. It does not connect to a broker.
+- The paper monitor persists accepted daily bars, rejects duplicate/stale dates, simulates next-open fills, and maintains isolated cash, positions, fees and equity state. It also writes durable per-day equity marks and exposes a persisted performance-report endpoint. It does not connect to a broker.
 - The pinned Vibe-Trading 0.1.21 runtime smoke test passed: 478 Alpha Zoo factors loaded, registry health had zero failures, CLI and equal-volatility optimizer passed, and Yahoo returned 10 recent AAPL daily bars in USD.
 
 ## Findings and limitations
@@ -35,17 +35,23 @@ Audit target: `integration/vibe-trading-platform` at `a87a24e826260da708b1a02688
 
 - The monitor is event-driven by client-submitted daily bars. It does not independently poll a market-data provider or run on a persistent schedule.
 - A live Yahoo smoke test proves provider connectivity only; 10 AAPL bars are not enough for a multi-symbol, 60+ bar factor-monitor history or a valid strategy evaluation.
-- The monitor stores the latest state and fills, but there is no durable per-day equity-mark history for a proper realized paper-performance time series.
+- Durable per-day equity marks are now stored in `paper_strategy_equity_marks`, including equity, cash, cumulative fees, benchmark equity, turnover, and daily strategy/benchmark returns.
 
 ### Performance reporting
 
 - The current monitor response returns equity marks for the submitted batch and cumulative state, while its GET endpoint returns current state and recent fills.
-- A durable report covering net return, annualized Sharpe, max drawdown, win rate, turnover, benchmark-relative performance, target-vs-actual drift and data-quality alerts is not yet implemented.
-- Fee components are combined into a fill fee in the paper ledger, so historical component-level reconciliation is not currently available from fills alone.
+- The persisted report now calculates net return, annualized Sharpe, max drawdown, positive-day rate, turnover, benchmark-relative return, and data-quality/drift alerts. It does not yet report win rate or target-vs-actual weight drift.
+- Fee components are combined into a fill fee in the paper ledger, so historical component-level reconciliation is not currently available from fills alone. The performance report reads cumulative fees from the persisted strategy state.
 
 ## Execution blockers
 
-The inspected runtime has no local `data/trade_oracle.sqlite3` database and therefore no accessible user strategy manifest, promoted paper strategy or attached paper account to audit/run. The available public-provider smoke response has only 10 bars for one ticker. No live paper results or strategy-specific stress metrics can responsibly be calculated from that evidence.
+The isolated PostgreSQL preview database has just been provisioned and is intentionally empty; no user strategy manifest, promoted paper strategy or attached paper account has been imported. The previous free Render preview used local SQLite without a persistent disk, so account continuity across restarts cannot be relied on. The available public-provider smoke response has only 10 bars for one ticker. No live paper results or strategy-specific stress metrics can responsibly be calculated from that evidence.
+
+## Additional release checks
+
+- A PostgreSQL adapter has been added on `audit/postgres-release-hardening`; it preserves SQLite for local tests and uses `DATABASE_URL` for the hosted preview. This is not considered verified until a real Render deployment passes registration, login, tenant-isolation, research-write, paper-write, and restart-persistence checks.
+- Factor validation turnover accounting was corrected to accumulate traded notional rather than raw weight changes; the reported turnover multiple is now normalized by starting capital across folds.
+- Manual paper-order close now uses a conditional update so concurrent/repeated close requests cannot both close the same ticket.
 
 ## Decision
 
