@@ -1,14 +1,15 @@
 """Frozen, cost-aware walk-forward validation for Alpha Zoo factor strategies."""
+# ruff: noqa: E501
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import hashlib
 import importlib.metadata
 import json
 import math
 import re
 import uuid
-from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
@@ -17,6 +18,9 @@ from app.auth import authenticate
 from app.core.config import settings
 from app.integrations.factor_portfolio_api import _load_engine
 from app.storage import connect
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 router = APIRouter(prefix="/api/v1/research/factor-strategies", tags=["factor strategy validation"])
 _FACTOR_ID = re.compile(r"^[a-z][a-z0-9]+_[a-z0-9_]+$")
@@ -63,7 +67,7 @@ class FactorStrategyRequest(BaseModel):
     project_id: str | None = None
 
     @model_validator(mode="after")
-    def validate_shape(self) -> "FactorStrategyRequest":
+    def validate_shape(self) -> FactorStrategyRequest:
         if self.short_count + self.long_count > len(self.data):
             raise ValueError("long_count + short_count cannot exceed the supplied universe")
         if self.short_count and self.long_count < 1:
