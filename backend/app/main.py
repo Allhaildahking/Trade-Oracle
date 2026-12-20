@@ -65,6 +65,12 @@ class PaperAccountInput(BaseModel):
 def startup()->None:
     initialize_database()
     mark_interrupted_jobs()
+    if settings.vibe_trading_home:
+        vibe_home = Path(settings.vibe_trading_home).expanduser().resolve()
+        repository_root = Path(__file__).resolve().parents[2]
+        if vibe_home.is_relative_to(repository_root):
+            raise RuntimeError("VIBE_TRADING_HOME must be outside the Trade Oracle repository.")
+        vibe_home.mkdir(parents=True, exist_ok=True)
 @app.get("/api/v1/health")
 def health()->dict[str,str]: return {"status":"ok","service":"trade-oracle"}
 @app.post("/api/v1/auth/register",status_code=201)
