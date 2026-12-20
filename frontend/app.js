@@ -12,6 +12,12 @@ async function api(path,options={}){
  if(!response.ok)throw new Error(data.detail||"Request failed ("+response.status+")");
  return data;
 }
+async function downloadStrategyArtifact(id,artifact){
+ const response=await fetch("/api/v1/research/factor-strategies/"+encodeURIComponent(id)+"/export/"+artifact,{headers:{Authorization:"Bearer "+state.token}});
+ if(!response.ok){const data=await response.json().catch(()=>({detail:"Download failed"}));throw new Error(data.detail||"Download failed ("+response.status+")")}
+ const blob=await response.blob();const url=URL.createObjectURL(blob);const anchor=document.createElement("a");
+ anchor.href=url;anchor.download="trade-oracle-"+id+"-"+artifact+(artifact==="dataset"?".csv":".json");document.body.append(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+}
 function showAuth(){ $("authView").classList.remove("hidden");$("appView").classList.add("hidden"); }
 function showApp(){ $("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("userEmail").textContent=state.user.email;loadWorkspace();loadPaper();loadJournal();loadBacktests();loadAlphaBenchHistory();loadSnapshotList("/portfolio/snapshots","portfolioList");loadSnapshotList("/options/snapshots","optionsList"); }
 function setMode(mode){state.mode=mode;$("authTitle").textContent=mode==="login"?"Welcome back.":"Create your workspace.";$("authSubmit").textContent=mode==="login"?"Sign in":"Create account";$("authSwitch").textContent=mode==="login"?"Create an account":"I already have an account";$("authPassword").autocomplete=mode==="login"?"current-password":"new-password";$("authError").textContent="";}
@@ -241,12 +247,20 @@ $("factorValidationForm").addEventListener("submit",async e=>{
   const v=result.validation;
   const gateRows=Object.entries(v.gates).map(([key,passed])=>"<li>"+escapeHtml(key.replaceAll("_"," "))+": <strong>"+(passed?"PASS":"FAIL")+"</strong></li>").join("");
   const promote=result.paper_ready?"<button class='button primary' data-promote-manifest='"+escapeHtml(result.id)+"'>Promote to paper strategy</button>":"<p class='footnote'>Paper promotion blocked until every acceptance gate passes.</p>";
-  $("factorValidationResult").innerHTML="<article class='workspace-item'><strong>"+(result.paper_ready?"PAPER ELIGIBLE":"VALIDATION FAILED")+" · "+escapeHtml(result.id)+"</strong><p>Net OOS return: "+v.net_return_pct+"% · Sharpe: "+v.annualized_sharpe+" · Max drawdown: "+v.max_drawdown_pct+"% · Profit factor: "+(v.profit_factor??"undefined")+"</p><p>Cost total: $"+v.total_cost+" · Cost drag: "+v.total_cost_pct_of_starting_capital+"% · Rebalances: "+v.rebalance_count+"</p><ul>"+gateRows+"</ul><details><summary>Frozen manifest & fold evidence</summary><p>Manifest SHA-256: <code>"+escapeHtml(result.manifest_sha256)+"</code></p><p>Dataset SHA-256: <code>"+escapeHtml(result.dataset_sha256)+"</code></p><pre>"+escapeHtml(JSON.stringify({manifest:result.manifest,validation:v},null,2))+"</pre></details>"+promote+"<p class='footnote'>Immutable manifest. Hashes bind the factor rules, costs, validation gates, runtime version and exact OHLCV dataset. No execution was authorized.</p></article>";
+  $("factorValidationResult").innerHTML="<article class='workspace-item'><strong>"+(result.paper_ready?"PAPER ELIGIBLE":"VALIDATION FAILED")+" · "+escapeHtml(result.id)+"</strong><p>Net OOS return: "+v.net_return_pct+"% · Sharpe: "+v.annualized_sharpe+" · Max drawdown: "+v.max_drawdown_pct+"% · Profit factor: "+(v.profit_factor??"undefined")+"</p><p>Cost total: $"+v.total_cost+" · Cost drag: "+v.total_cost_pct_of_starting_capital+"% · Rebalances: "+v.rebalance_count+"</p><ul>"+gateRows+"</ul><details><summary>Frozen manifest & fold evidence</summary><p>Manifest SHA-256: <code>"+escapeHtml(result.manifest_sha256)+"</code></p><p>Dataset SHA-256: <code>"+escapeHtml(result.dataset_sha256)+"</code></p><div class='inline-form'><button class='button subtle' data-export-strategy='manifest' data-manifest-id='"+escapeHtml(result.id)+"'>Download manifest JSON</button><button class='button subtle' data-export-strategy='dataset' data-manifest-id='"+escapeHtml(result.id)+"'>Download OHLCV CSV</button><button class='button subtle' data-export-strategy='validation' data-manifest-id='"+escapeHtml(result.id)+"'>Download validation JSON</button></div><pre>"+escapeHtml(JSON.stringify({manifest:result.manifest,validation:v},null,2))+"</pre></details>"+promote+"<p class='footnote'>Immutable manifest. Hashes bind the factor rules, costs, validation gates, runtime version and exact OHLCV dataset. No execution was authorized.</p></article>";
   notify(result.paper_ready?"Walk-forward passed. Review the frozen manifest before promoting.":"Walk-forward completed; one or more gates failed.");
  }catch(err){notify(err instanceof SyntaxError?"Market data must be valid JSON.":err.message);$("factorValidationResult").textContent=err.message}
  finally{button.disabled=false;button.textContent="Freeze manifest & run walk-forward"}
 });
 $("factorValidationResult").addEventListener("click",async e=>{
+ const exportButton=e.target.closest("[data-export-strategy]");
+ if(exportButton){
+  exportButton.disabled=true;
+  try{await downloadStrategyArtifact(exportButton.dataset.manifestId,exportButton.dataset.exportStrategy);notify("Strategy artifact downloaded.")}
+  catch(err){notify(err.message)}
+  finally{exportButton.disabled=false}
+  return;
+ }
  const button=e.target.closest("[data-promote-manifest]");if(!button)return;
  button.disabled=true;button.textContent="Promoting…";
  try{
@@ -281,4 +295,3 @@ $("factorPortfolioForm").addEventListener("submit",async e=>{
 });
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp()}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
-})();
