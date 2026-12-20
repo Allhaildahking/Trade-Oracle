@@ -85,14 +85,22 @@ def attach_paper_account(
             if existing["account_id"] != body.account_id:
                 raise HTTPException(409, "This paper strategy is already attached to another account.")
             return {"id": strategy_id, "account_id": body.account_id, "already_attached": True}
+        starting_balance = float(account["starting_balance"])
+        benchmark_units = {
+            symbol: starting_balance / len(manifest["universe"]) / float(dataset[symbol][-1]["close"])
+            for symbol in manifest["universe"]
+        }
         state = {
-            "cash": float(account["starting_balance"]),
+            "cash": starting_balance,
             "positions": {},
             "last_processed_date": manifest["calendar"]["last_bar"],
             "processed_bars": 0,
-            "equity": float(account["starting_balance"]),
+            "equity": starting_balance,
             "fees_paid": 0.0,
             "realized_pnl": 0.0,
+            "benchmark_units": benchmark_units,
+            "benchmark_equity": starting_balance,
+            "turnover_notional": 0.0,
         }
         db.execute(
             """INSERT INTO paper_strategy_accounts
@@ -178,6 +186,9 @@ def monitor_and_simulate(
                 }
                 cash = float(state["cash"])
                 positions = {key: float(value) for key, value in state["positions"].items()}
+                prior_equity = float(state["equity"])
+                prior_benchmark_equity = float(state.get("benchmark_equity", linked["starting_balance"]))
+                daily_turnover = 0.0
                 # Mark existing holdings at today's open, then charge daily borrow on shorts.
                 equity_open = cash + sum(positions.get(symbol, 0.0) * open_prices[symbol] for symbol in manifest["universe"])
                 borrow_fee = sum(
@@ -224,6 +235,7 @@ def monitor_and_simulate(
                             float(costs["slippage_bps_per_side"]) + impact
                         )
                         fee = notional * bps / 10000.0
+                        daily_turnover += notional
                         # Cash decreases for buys and increases for sells; fees are always charged.
                         cash -= delta * open_prices[symbol] + fee
                         state["fees_paid"] += fee
@@ -242,14 +254,37 @@ def monitor_and_simulate(
                 equity_close = cash + sum(positions.get(symbol, 0.0) * close_prices[symbol] for symbol in manifest["universe"])
                 if not math.isfinite(equity_close) or equity_close <= 0:
                     raise HTTPException(409, "Paper strategy equity is depleted or invalid.")
+                benchmark_units = {
+                    symbol: float(value)
+                    for symbol, value in state.get("benchmark_units", {}).items()
+                }
+                benchmark_equity = sum(
+                    benchmark_units.get(symbol, 0.0) * close_prices[symbol]
+                    for symbol in manifest["universe"]
+                )
+                if not math.isfinite(benchmark_equity) or benchmark_equity <= 0:
+                    raise HTTPException(409, "Equal-weight benchmark equity is depleted or invalid.")
+                daily_return = equity_close / prior_equity - 1.0 if prior_equity > 0 else 0.0
+                benchmark_return = benchmark_equity / prior_benchmark_equity - 1.0 if prior_benchmark_equity > 0 else 0.0
                 state.update({
                     "cash": cash,
                     "positions": positions,
                     "last_processed_date": day,
                     "processed_bars": int(state["processed_bars"]) + 1,
                     "equity": equity_close,
+                    "benchmark_equity": benchmark_equity,
+                    "turnover_notional": float(state.get("turnover_notional", 0.0)) + daily_turnover,
                 })
-                equity_marks.append({"date": day, "equity": round(equity_close, 8)})
+                equity_marks.append({
+                    "date": day,
+                    "equity": round(equity_close, 8),
+                    "cash": round(cash, 8),
+                    "fees_paid": round(float(state["fees_paid"]), 8),
+                    "benchmark_equity": round(benchmark_equity, 8),
+                    "turnover_notional": round(daily_turnover, 8),
+                    "daily_return": round(daily_return, 12),
+                    "benchmark_return": round(benchmark_return, 12),
+                })
             for symbol in manifest["universe"]:
                 for item in body.data[symbol]:
                     db.execute(
@@ -259,6 +294,17 @@ def monitor_and_simulate(
                         (str(uuid.uuid4()), user["id"], strategy_id, symbol,
                          item["date"], json.dumps(item, sort_keys=True, allow_nan=False)),
                     )
+            for mark in equity_marks:
+                db.execute(
+                    """INSERT INTO paper_strategy_equity_marks
+                    (id,user_id,paper_strategy_id,account_id,mark_date,equity,cash,fees_paid,
+                     benchmark_equity,turnover_notional,daily_return,benchmark_return)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (str(uuid.uuid4()), user["id"], strategy_id, linked["account_id"],
+                     mark["date"], str(mark["equity"]), str(mark["cash"]), str(mark["fees_paid"]),
+                     str(mark["benchmark_equity"]), str(mark["turnover_notional"]),
+                     str(mark["daily_return"]), str(mark["benchmark_return"])),
+                )
             for fill in fills:
                 db.execute(
                     """INSERT INTO paper_strategy_fills
@@ -287,6 +333,105 @@ def monitor_and_simulate(
         raise
     except Exception as exc:
         raise HTTPException(422, f"Paper strategy monitoring rejected: {type(exc).__name__}: {exc}") from exc
+
+
+@router.get("/{strategy_id}/report")
+def get_performance_report(
+    strategy_id: str,
+    user: dict[str, str] = Depends(authenticate),
+) -> dict[str, Any]:
+    """Return a persisted paper-performance report and compare it with frozen OOS evidence."""
+    with connect() as db:
+        row, manifest, _ = _manifest_for_strategy(db, strategy_id, user["id"])
+        linked = db.execute(
+            """SELECT psa.state_json,pa.starting_balance,pa.currency
+            FROM paper_strategy_accounts psa JOIN paper_accounts pa ON pa.id=psa.account_id
+            WHERE psa.paper_strategy_id=? AND psa.user_id=?""",
+            (strategy_id, user["id"]),
+        ).fetchone()
+        if linked is None:
+            raise HTTPException(409, "Attach this strategy to a paper account before requesting its report.")
+        marks = db.execute(
+            """SELECT mark_date,equity,cash,fees_paid,benchmark_equity,turnover_notional,
+            daily_return,benchmark_return FROM paper_strategy_equity_marks
+            WHERE paper_strategy_id=? AND user_id=? ORDER BY mark_date""",
+            (strategy_id, user["id"]),
+        ).fetchall()
+        fill_count = db.execute(
+            "SELECT COUNT(*) AS count FROM paper_strategy_fills WHERE paper_strategy_id=? AND user_id=?",
+            (strategy_id, user["id"]),
+        ).fetchone()["count"]
+    if not marks:
+        raise HTTPException(409, "No persisted paper marks yet. Submit new daily bars first.")
+    starting_equity = float(linked["starting_balance"])
+    ending_equity = float(marks[-1]["equity"])
+    benchmark_equity = float(marks[-1]["benchmark_equity"])
+    returns = [float(item["daily_return"]) for item in marks]
+    mean_return = sum(returns) / len(returns)
+    variance = sum((value - mean_return) ** 2 for value in returns) / max(1, len(returns) - 1)
+    deviation = math.sqrt(variance)
+    annualization = int(manifest["annualization_bars"])
+    sharpe = mean_return / deviation * math.sqrt(annualization) if deviation > 1e-12 else 0.0
+    peak = starting_equity
+    max_drawdown = 0.0
+    for item in marks:
+        equity = float(item["equity"])
+        peak = max(peak, equity)
+        max_drawdown = max(max_drawdown, (peak - equity) / peak)
+    net_return = (ending_equity / starting_equity - 1.0) * 100.0
+    benchmark_return = (benchmark_equity / starting_equity - 1.0) * 100.0
+    turnover = sum(float(item["turnover_notional"]) for item in marks)
+    fees_paid = float(json.loads(linked["state_json"]).get("fees_paid", 0.0))
+    positive_days = sum(value > 0 for value in returns)
+    validation = json.loads(row["validation_json"])
+    backtest = {
+        "net_return_pct": validation.get("net_return_pct"),
+        "annualized_sharpe": validation.get("annualized_sharpe"),
+        "max_drawdown_pct": validation.get("max_drawdown_pct"),
+        "benchmark": validation.get("benchmark"),
+    }
+    alerts: list[str] = []
+    if len(marks) < 20:
+        alerts.append("INSUFFICIENT_SAMPLE: at least 20 persisted daily marks are recommended before judging live-paper drift.")
+    if (datetime.now(UTC).date() - datetime.fromisoformat(marks[-1]["mark_date"].replace("Z", "+00:00")).date()).days > 7:
+        alerts.append("STALE_DATA: the latest persisted paper mark is more than seven calendar days old.")
+    backtest_dd = backtest.get("max_drawdown_pct")
+    if backtest_dd is not None and max_drawdown * 100.0 > float(backtest_dd) + 5.0:
+        alerts.append("DRAWDOWN_DRIFT: paper drawdown is more than five percentage points worse than frozen OOS validation.")
+    backtest_return = backtest.get("net_return_pct")
+    if len(marks) >= 20 and backtest_return is not None and net_return < float(backtest_return) - 5.0:
+        alerts.append("RETURN_DRIFT: paper net return trails frozen OOS validation by more than five percentage points.")
+    return {
+        "paper_strategy_id": strategy_id,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "period": {"first_mark": marks[0]["mark_date"], "last_mark": marks[-1]["mark_date"], "daily_marks": len(marks)},
+        "paper": {
+            "starting_equity": round(starting_equity, 8),
+            "ending_equity": round(ending_equity, 8),
+            "net_return_pct": round(net_return, 8),
+            "annualized_sharpe": round(sharpe, 8),
+            "max_drawdown_pct": round(max_drawdown * 100.0, 8),
+            "win_rate_pct": round(positive_days / len(returns) * 100.0, 4),
+            "turnover_notional": round(turnover, 8),
+            "turnover_multiple": round(turnover / starting_equity, 8),
+            "fees_paid": round(fees_paid, 8),
+            "fill_count": int(fill_count),
+            "currency": linked["currency"],
+        },
+        "benchmark": {
+            "name": "equal-weight buy-and-hold frozen universe, gross of costs",
+            "ending_equity": round(benchmark_equity, 8),
+            "net_return_pct": round(benchmark_return, 8),
+        },
+        "frozen_backtest_oos": backtest,
+        "drift_alerts": alerts,
+        "data_quality_alerts": [
+            alert for alert in alerts if alert.startswith("STALE_DATA") or alert.startswith("INSUFFICIENT_SAMPLE")
+        ],
+        "execution_mode": "SIMULATED_ONLY",
+        "broker_connected": False,
+        "live_execution_authorized": False,
+    }
 
 
 @router.get("/{strategy_id}/monitor")
