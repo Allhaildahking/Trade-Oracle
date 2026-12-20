@@ -217,3 +217,50 @@ def test_validation_cannot_weaken_paper_gates_or_skip_universe_attestation(tmp_p
             json=missing_attestation,
         )
         assert response.status_code == 422
+
+
+def test_frozen_strategy_artifacts_are_downloadable_and_integrity_checked(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(validation_api, "settings", type("Settings", (), {"vibe_trading_enabled": True})())
+    monkeypatch.setattr(validation_api, "_load_engine", _FakeFactorEngine)
+    monkeypatch.setattr(validation_api.importlib.metadata, "version", lambda _: "0.1.21")
+
+    with TestClient(app) as client:
+        headers = _register(client, "strategy-export@example.com")
+        created = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=headers,
+            json=_payload(_dataset()),
+        )
+        assert created.status_code == 201, created.text
+        manifest_id = created.json()["id"]
+
+        manifest = client.get(
+            f"/api/v1/research/factor-strategies/{manifest_id}/export/manifest",
+            headers=headers,
+        )
+        assert manifest.status_code == 200
+        assert manifest.headers["content-type"].startswith("application/json")
+        assert "attachment" in manifest.headers["content-disposition"]
+        assert manifest.json()["dataset_sha256"] == created.json()["dataset_sha256"]
+
+        validation = client.get(
+            f"/api/v1/research/factor-strategies/{manifest_id}/export/validation",
+            headers=headers,
+        )
+        assert validation.status_code == 200
+        assert validation.json()["folds"]
+
+        dataset = client.get(
+            f"/api/v1/research/factor-strategies/{manifest_id}/export/dataset",
+            headers=headers,
+        )
+        assert dataset.status_code == 200
+        assert dataset.headers["content-type"].startswith("text/csv")
+        assert "symbol,date,open,high,low,close,volume" in dataset.text
+        assert "AAA" in dataset.text
+
+        assert client.get(
+            f"/api/v1/research/factor-strategies/{manifest_id}/export/dataset",
+            headers=_register(client, "strategy-export-other@example.com"),
+        ).status_code == 404
