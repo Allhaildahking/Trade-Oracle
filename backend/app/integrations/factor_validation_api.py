@@ -47,6 +47,12 @@ class ValidationGates(BaseModel):
     min_positive_fold_ratio: float = Field(default=0.6, ge=0.6, le=1, allow_inf_nan=False)
 
 
+class FrozenStrategyImportInput(BaseModel):
+    manifest: dict[str, Any]
+    dataset_csv: str = Field(min_length=1, max_length=10_000_000)
+    validation: dict[str, Any]
+
+
 class FactorStrategyRequest(BaseModel):
     factor_ids: list[str] = Field(min_length=1, max_length=10)
     data: dict[str, list[dict[str, Any]]] = Field(min_length=2, max_length=20)
@@ -613,6 +619,102 @@ def export_strategy_artifact(
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/import", status_code=201)
+def import_frozen_strategy(
+    body: FrozenStrategyImportInput,
+    user: dict[str, str] = Depends(authenticate),
+) -> dict[str, Any]:
+    """Import an exported manifest, its OHLCV CSV and validation evidence."""
+    manifest = body.manifest
+    if manifest.get("schema_version") != "trade-oracle-factor-strategy/v1":
+        raise HTTPException(422, "Unsupported frozen strategy manifest schema.")
+    try:
+        manifest_id = str(uuid.UUID(str(manifest["strategy_id"])))
+        reader = csv.DictReader(io.StringIO(body.dataset_csv))
+        required = {"symbol", "date", "open", "high", "low", "close", "volume"}
+        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+            raise ValueError("OHLCV CSV must contain symbol,date,open,high,low,close,volume columns.")
+        raw: dict[str, list[dict[str, Any]]] = {}
+        for row in reader:
+            symbol = row["symbol"].strip()
+            if not symbol:
+                raise ValueError("OHLCV CSV contains a blank symbol.")
+            raw.setdefault(symbol, []).append({
+                "date": row["date"],
+                "open": float(row["open"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+                "close": float(row["close"]),
+                "volume": float(row["volume"]),
+            })
+        frames, _ = _prepare_data(raw)
+        normalized_data = {
+            symbol: [
+                {
+                    "date": timestamp.isoformat(),
+                    "open": float(bar["open"]),
+                    "high": float(bar["high"]),
+                    "low": float(bar["low"]),
+                    "close": float(bar["close"]),
+                    "volume": float(bar["volume"]),
+                }
+                for timestamp, bar in frame.iterrows()
+            ]
+            for symbol, frame in frames.items()
+        }
+        if set(normalized_data) != set(manifest.get("universe", [])):
+            raise ValueError("Imported OHLCV symbols do not match the frozen universe.")
+        calendar = manifest.get("calendar", {})
+        first_bar = next(iter(frames.values())).index[0].isoformat()
+        last_bar = next(iter(frames.values())).index[-1].isoformat()
+        bars_per_symbol = len(next(iter(frames.values())))
+        if (
+            calendar.get("first_bar") != first_bar
+            or calendar.get("last_bar") != last_bar
+            or calendar.get("bars_per_symbol") != bars_per_symbol
+        ):
+            raise ValueError("Imported OHLCV dates or bar count do not match the frozen calendar.")
+        dataset_json = _canonical(normalized_data)
+        dataset_sha = _sha256(dataset_json)
+        if dataset_sha != manifest.get("dataset_sha256"):
+            raise ValueError("Imported OHLCV data does not match the manifest dataset hash.")
+        validation_json = _canonical(body.validation)
+        validation_sha = _sha256(validation_json)
+        if validation_sha != manifest.get("validation_sha256"):
+            raise ValueError("Imported validation report does not match the manifest hash.")
+        manifest_json = _canonical(manifest)
+        manifest_sha = _sha256(manifest_json)
+        if not isinstance(body.validation.get("paper_ready"), bool):
+            raise ValueError("Validation report is missing its paper_ready decision.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, f"Frozen strategy import rejected: {exc}") from exc
+
+    status = "PAPER_READY" if body.validation["paper_ready"] else "REJECTED"
+    created = str(manifest.get("created_at") or datetime.now(UTC).isoformat())
+    with connect() as db:
+        if db.execute("SELECT 1 FROM strategy_manifests WHERE id=?", (manifest_id,)).fetchone():
+            raise HTTPException(409, "This frozen strategy already exists in this workspace.")
+        db.execute(
+            """INSERT INTO strategy_manifests
+            (id,user_id,project_id,manifest_json,dataset_json,dataset_sha256,manifest_sha256,
+             validation_json,status,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (manifest_id, user["id"], None, manifest_json, dataset_json, dataset_sha,
+             manifest_sha, validation_json, status, created),
+        )
+    return {
+        "id": manifest_id,
+        "status": status,
+        "manifest_sha256": manifest_sha,
+        "dataset_sha256": dataset_sha,
+        "integrity": {"manifest_valid": True, "dataset_valid": True, "validation_valid": True},
+        "paper_ready": status == "PAPER_READY",
+        "execution_authorized": False,
+    }
 
 
 @router.post("/{manifest_id}/promote-to-paper", status_code=201)
