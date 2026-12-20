@@ -128,13 +128,13 @@ def monitor_and_simulate(
     """Consume new daily bars, calculate causal signals, and simulate next-open rebalances."""
     try:
         with connect() as db:
-            row, manifest, frozen_data = _manifest_for_strategy(db, strategy_id, user["id"])
             # Acquire a write/row lock before reading mutable strategy state. This
             # serializes concurrent monitor requests on both PostgreSQL and SQLite.
             db.execute(
                 "UPDATE paper_strategy_accounts SET updated_at=updated_at WHERE paper_strategy_id=? AND user_id=?",
                 (strategy_id, user["id"]),
             )
+            row, manifest, frozen_data = _manifest_for_strategy(db, strategy_id, user["id"])
             linked = db.execute(
                 """SELECT psa.*, pa.currency, pa.starting_balance
                 FROM paper_strategy_accounts psa JOIN paper_accounts pa ON pa.id=psa.account_id
