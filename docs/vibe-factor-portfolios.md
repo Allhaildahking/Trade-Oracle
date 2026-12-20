@@ -142,7 +142,10 @@ returns on 252 bars per year. Set 365 for seven-day markets such as crypto. The 
 reinitialized to cash at the start of each fold. The benchmark is an
 equal-weight buy-and-hold universe, gross of costs and reinitialized per fold.
 
-The default acceptance gates require:
+The acceptance gates are deliberately not relaxable below the platform floor;
+a caller may only make them stricter. Historical universe membership must be
+attested as point-in-time correct (not merely today's surviving constituents),
+and the attestation is frozen in the manifest. The default acceptance gates require:
 - Net out-of-sample return ≥ 0%.
 - Annualized out-of-sample Sharpe ≥ 0.5.
 - Maximum out-of-sample drawdown ≤ 25%.
