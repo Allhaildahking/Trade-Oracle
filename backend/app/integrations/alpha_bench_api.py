@@ -2,7 +2,6 @@
 """Persistent, single-worker Vibe-Trading Alpha Zoo benchmark jobs."""
 from __future__ import annotations
 import json
-import sqlite3
 import uuid
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +15,7 @@ from app.integrations.vibe_trading import (
     VibeTradingCommandError,build_alpha_bench_command,
     inspect_runtime,run_alpha_bench,
 )
-from app.storage import connect
+from app.storage import connect, is_integrity_error
 
 router=APIRouter(prefix="/api/v1/research/alpha-bench",tags=["quant research"])
 _executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="oracle-vibe-bench")
@@ -89,7 +88,9 @@ def create_job(body:AlphaBenchRequest,user:dict[str,str]=Depends(authenticate))-
                 "INSERT INTO vibe_research_jobs(id,user_id,kind,config_json,status,created_at) VALUES(?,?,?,?,?,?)",
                 (job_id,user["id"],"alpha_bench",json.dumps(config),"queued",created),
             )
-    except sqlite3.IntegrityError as exc:
+    except Exception as exc:
+        if not is_integrity_error(exc):
+            raise
         raise HTTPException(409,"An Alpha Zoo benchmark is already queued or running.") from exc
     _executor.submit(_run_job,job_id,user["id"],config)
     return {"id":job_id,"status":"queued","created_at":created,"config":config}
