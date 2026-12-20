@@ -5,6 +5,7 @@ import hashlib
 import importlib.metadata
 import json
 import math
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -18,7 +19,7 @@ from app.integrations.factor_portfolio_api import _load_engine
 from app.storage import connect
 
 router = APIRouter(prefix="/api/v1/research/factor-strategies", tags=["factor strategy validation"])
-_FACTOR_ID = __import__("re").compile(r"^[a-z][a-z0-9]+_[a-z0-9_]+$")
+_FACTOR_ID = re.compile(r"^[a-z][a-z0-9]+_[a-z0-9_]+$")
 paper_router = APIRouter(prefix="/api/v1/paper/strategies", tags=["paper strategies"])
 
 
