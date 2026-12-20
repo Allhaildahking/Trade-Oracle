@@ -295,3 +295,4 @@ $("factorPortfolioForm").addEventListener("submit",async e=>{
 });
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp()}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
 boot();
+})();
