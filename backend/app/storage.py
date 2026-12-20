@@ -91,4 +91,12 @@ def initialize_database() -> None:
         );
         CREATE INDEX IF NOT EXISTS paper_strategy_fills_user_idx
           ON paper_strategy_fills(user_id,paper_strategy_id,filled_at);
+        CREATE TABLE IF NOT EXISTS paper_strategy_bars(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          paper_strategy_id TEXT NOT NULL REFERENCES paper_strategies(id) ON DELETE CASCADE,
+          symbol TEXT NOT NULL,bar_date TEXT NOT NULL,bar_json TEXT NOT NULL,
+          UNIQUE(paper_strategy_id,symbol,bar_date)
+        );
+        CREATE INDEX IF NOT EXISTS paper_strategy_bars_user_idx
+          ON paper_strategy_bars(user_id,paper_strategy_id,bar_date);
         """)
