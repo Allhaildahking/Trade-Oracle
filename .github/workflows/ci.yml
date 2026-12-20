@@ -7,8 +7,7 @@ concurrency:
 on:
   push:
     branches: ["main", "integration/vibe-trading-platform"]
-  # Also validate hardening pull requests that target the integration branch.
-pull_request:
+  pull_request:
     branches: ["main", "integration/vibe-trading-platform"]
 
 jobs:
