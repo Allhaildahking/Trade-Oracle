@@ -2,9 +2,11 @@
 # ruff: noqa: E501, B008
 from __future__ import annotations
 
+import csv
 from datetime import UTC, datetime
 import hashlib
 import importlib.metadata
+import io
 import json
 import math
 import re
@@ -12,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, model_validator
 
 from app.auth import authenticate
@@ -564,6 +567,52 @@ def get_strategy_manifest(
     if row is None:
         raise HTTPException(404, "Strategy manifest not found.")
     return _read_manifest(row)
+
+
+@router.get("/{manifest_id}/export/{artifact}")
+def export_strategy_artifact(
+    manifest_id: str,
+    artifact: Literal["manifest", "dataset", "validation"],
+    user: dict[str, str] = Depends(authenticate),
+) -> Response:
+    """Download one integrity-checked frozen strategy artifact."""
+    with connect() as db:
+        row = db.execute(
+            """SELECT id,manifest_json,dataset_json,dataset_sha256,manifest_sha256,
+            validation_json FROM strategy_manifests WHERE id=? AND user_id=?""",
+            (manifest_id, user["id"]),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, "Strategy manifest not found.")
+    manifest_json = row["manifest_json"]
+    dataset_json = row["dataset_json"]
+    validation_json = row["validation_json"]
+    manifest = json.loads(manifest_json)
+    if _sha256(manifest_json) != row["manifest_sha256"]:
+        raise HTTPException(409, "Frozen manifest integrity check failed.")
+    if _sha256(dataset_json) != row["dataset_sha256"] or manifest.get("dataset_sha256") != row["dataset_sha256"]:
+        raise HTTPException(409, "Frozen dataset integrity check failed.")
+    if _sha256(validation_json) != manifest.get("validation_sha256"):
+        raise HTTPException(409, "Frozen validation report integrity check failed.")
+    if artifact == "manifest":
+        content, media_type, extension = manifest_json, "application/json", "json"
+    elif artifact == "validation":
+        content, media_type, extension = validation_json, "application/json", "json"
+    else:
+        data = json.loads(dataset_json)
+        output = io.StringIO(newline="")
+        writer = csv.DictWriter(output, fieldnames=["symbol", "date", "open", "high", "low", "close", "volume"])
+        writer.writeheader()
+        for symbol, bars in data.items():
+            for bar in bars:
+                writer.writerow({"symbol": symbol, **bar})
+        content, media_type, extension = output.getvalue(), "text/csv; charset=utf-8", "csv"
+    filename = f"trade-oracle-{manifest_id}-{artifact}.{extension}"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/{manifest_id}/promote-to-paper", status_code=201)
