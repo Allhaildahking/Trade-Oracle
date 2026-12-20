@@ -65,6 +65,7 @@ class PaperAccountInput(BaseModel):
 def startup()->None:
     initialize_database()
     mark_interrupted_jobs()
+    mark_interrupted_jobs()
 @app.get("/api/v1/health")
 def health()->dict[str,str]: return {"status":"ok","service":"trade-oracle"}
 @app.post("/api/v1/auth/register",status_code=201)
