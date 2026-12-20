@@ -13,6 +13,20 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: trade_oracle_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d trade_oracle_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -33,3 +47,8 @@ jobs:
 
       - name: Tests
         run: pytest
+
+      - name: PostgreSQL storage integration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trade_oracle_test
+        run: pytest backend/tests/test_postgres_storage.py
