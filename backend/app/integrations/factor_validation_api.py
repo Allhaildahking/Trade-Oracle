@@ -1,5 +1,5 @@
 """Frozen, cost-aware walk-forward validation for Alpha Zoo factor strategies."""
-# ruff: noqa: E501
+# ruff: noqa: E501, B008
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -8,8 +8,8 @@ import importlib.metadata
 import json
 import math
 import re
-import uuid
 from typing import TYPE_CHECKING, Any, Literal
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
