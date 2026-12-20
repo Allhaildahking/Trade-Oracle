@@ -130,7 +130,9 @@ weights (a long-to-short reversal therefore pays for both closing and opening):
 Defaults are non-zero: 2 bps commission, 3 bps spread, 5 bps slippage, 10 bps
 market impact, 300 bps annual borrow and a 1% maximum participation rate.
 They are assumptions, not broker quotes. The manifest stores the exact
-assumptions and the report separates each cost component.
+assumptions and the report separates each cost component. Borrow availability,
+locate fees, dividends, corporate-action cash flows, taxes and FX conversion are
+not simulated. Raw price series need split handling before they can be trusted.
 
 ### Validation design and gates
 
@@ -147,7 +149,10 @@ The default acceptance gates require:
 - Daily-return profit factor ≥ 1.05.
 - At least 60% of test folds with positive net returns.
 
-The report includes each fold's date range and metrics, net returns, CAGR,
+The manifest also records the base currency and whether the source bars are raw
+or split-adjusted (dividends are not included). The caller must attest that all
+symbols and dollar-volume inputs use the same declared currency; this service
+does not convert FX. The report includes each fold's date range and metrics, net returns, CAGR,
 Sharpe, drawdown, profit factor, positive-day ratio, benchmark comparison,
 turnover, rebalance count, cost breakdown, and gate-by-gate pass/fail. Passing
 these configurable gates means only that the frozen strategy met these
