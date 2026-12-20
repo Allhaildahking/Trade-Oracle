@@ -37,11 +37,11 @@ class CostModel(BaseModel):
 
 
 class ValidationGates(BaseModel):
-    min_net_return_pct: float = Field(default=0.0, ge=-100, le=10000, allow_inf_nan=False)
-    min_annualized_sharpe: float = Field(default=0.5, ge=-10, le=20, allow_inf_nan=False)
-    max_drawdown_pct: float = Field(default=25.0, gt=0, le=100, allow_inf_nan=False)
-    min_profit_factor: float = Field(default=1.05, gt=0, allow_inf_nan=False)
-    min_positive_fold_ratio: float = Field(default=0.6, ge=0.5, le=1, allow_inf_nan=False)
+    min_net_return_pct: float = Field(default=0.0, ge=0, le=10000, allow_inf_nan=False)
+    min_annualized_sharpe: float = Field(default=0.5, ge=0.5, le=20, allow_inf_nan=False)
+    max_drawdown_pct: float = Field(default=25.0, gt=0, le=25, allow_inf_nan=False)
+    min_profit_factor: float = Field(default=1.05, ge=1.05, allow_inf_nan=False)
+    min_positive_fold_ratio: float = Field(default=0.6, ge=0.6, le=1, allow_inf_nan=False)
 
 
 class FactorStrategyRequest(BaseModel):
@@ -61,6 +61,7 @@ class FactorStrategyRequest(BaseModel):
     base_currency: str = Field(pattern=r"^[A-Z]{3}$")
     price_basis: Literal["raw", "split_adjusted"]
     currency_consistency_confirmed: bool = False
+    point_in_time_universe_confirmed: bool = False
     annualization_bars: int = Field(default=252, ge=1, le=366)
     costs: CostModel = Field(default_factory=CostModel)
     gates: ValidationGates = Field(default_factory=ValidationGates)
@@ -74,6 +75,8 @@ class FactorStrategyRequest(BaseModel):
             raise ValueError("at least one long position is required for long/short")
         if not self.currency_consistency_confirmed:
             raise ValueError("confirm that all instruments and dollar-volume inputs use the declared base currency")
+        if not self.point_in_time_universe_confirmed:
+            raise ValueError("confirm that historical universe membership is point-in-time correct")
         if self.factor_weights is not None:
             if len(self.factor_weights) != len(self.factor_ids):
                 raise ValueError("factor_weights must match factor_ids")
@@ -472,6 +475,7 @@ def freeze_and_validate_strategy(
         "base_currency": body.base_currency,
         "price_basis": body.price_basis,
         "currency_consistency_confirmed": body.currency_consistency_confirmed,
+        "point_in_time_universe_confirmed": body.point_in_time_universe_confirmed,
         "annualization_bars": body.annualization_bars,
         "universe": list(frames),
         "calendar": {
