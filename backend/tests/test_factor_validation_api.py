@@ -118,6 +118,10 @@ def test_frozen_walk_forward_manifest_integrity_and_paper_promotion(tmp_path, mo
         assert result["manifest"]["validation_sha256"]
         assert result["validation"]["rebalance_count"] > 0
         assert result["validation"]["total_cost"] > 0
+        assert result["validation"]["total_turnover_notional"] > 0
+        assert result["validation"]["turnover_multiple"] == pytest.approx(
+            result["validation"]["total_turnover_notional"] / (10000 * 2)
+        )
         assert len(result["validation"]["folds"]) == 2
         assert result["execution_authorized"] is False
 
