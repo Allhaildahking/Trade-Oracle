@@ -128,6 +128,8 @@ def _prepare_data(raw: dict[str, list[dict[str, Any]]]) -> tuple[dict[str, pd.Da
         frame = frame.sort_values("date").set_index("date")
         if frame.index.has_duplicates:
             raise ValueError(f"{symbol} contains duplicate timestamps")
+        if frame.index.normalize().has_duplicates:
+            raise ValueError(f"{symbol} contains more than one bar per UTC day; daily OHLCV data is required")
         for column in ("open", "high", "low", "close", "volume"):
             frame[column] = pd.to_numeric(frame[column], errors="raise")
         values = frame[["open", "high", "low", "close", "volume"]]
