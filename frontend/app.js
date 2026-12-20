@@ -181,6 +181,9 @@ $("factorValidationForm").addEventListener("submit",async e=>{
    rebalance_every:Number($("wfRebalance").value),
    starting_capital:Number($("wfCapital").value),
    annualization_bars:Number($("wfAnnualization").value),
+   base_currency:$("wfCurrency").value.trim().toUpperCase(),
+   price_basis:$("wfPriceBasis").value,
+   currency_consistency_confirmed:$("wfCurrencyConfirmed").checked,
    costs:{
     commission_bps_per_side:Number($("wfCommission").value),
     spread_bps_per_side:Number($("wfSpread").value),
