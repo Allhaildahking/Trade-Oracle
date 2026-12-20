@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: ["main", "integration/vibe-trading-platform"]
+    branches: ["main", "integration/vibe-trading-platform", "audit/postgres-release-hardening"]
   pull_request:
     branches: ["main"]
 
