@@ -1,0 +1,41 @@
+name: Vibe-Trading runtime verification
+
+concurrency:
+  group: vibe-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: ["integration/vibe-trading-platform"]
+  workflow_dispatch:
+    inputs:
+      verify_market_provider:
+        description: "Make a live, no-key Yahoo Finance market-data request"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install Trade Oracle and pinned Vibe-Trading runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,vibe-trading]"
+      - name: Verify real Vibe-Trading package, Alpha Zoo registry and CLI
+        run: python scripts/verify_vibe_runtime.py
+      - name: Verify a live public market-data provider
+        if: github.event_name != 'workflow_dispatch' || inputs.verify_market_provider
+        run: python scripts/verify_vibe_runtime.py --provider-smoke
+      - name: Test frozen cost-aware walk-forward strategy workflow
+        run: pytest -q backend/tests/test_factor_validation_api.py

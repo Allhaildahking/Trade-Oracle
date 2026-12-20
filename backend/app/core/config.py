@@ -18,6 +18,8 @@ class Settings:
     telegram_bot_token: str = ""
     mt5_default_symbol: str = "XAUUSDmicro"
     mt5_default_risk_percent: str = "1.0"
+    vibe_trading_enabled: bool = False
+    vibe_trading_home: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -32,6 +34,9 @@ class Settings:
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
             mt5_default_symbol=os.getenv("MT5_DEFAULT_SYMBOL", "XAUUSDmicro"),
             mt5_default_risk_percent=os.getenv("MT5_DEFAULT_RISK_PERCENT", "1.0"),
+            vibe_trading_enabled=os.getenv("VIBE_TRADING_ENABLED", "false").strip().lower()
+            in {"1", "true", "yes", "on"},
+            vibe_trading_home=os.getenv("VIBE_TRADING_HOME", ""),
         )
 
 
