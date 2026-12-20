@@ -24,7 +24,7 @@ from app.paper.api import router as paper_router
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
 from app.integrations.vibe_trading import VibeTradingCommandError,VibeTradingUnavailable,inspect_runtime,run_research_command
-from app.storage import connect,initialize_database
+from app.storage import connect,initialize_database,is_integrity_error
 
 app=FastAPI(title="Trade Oracle",version="0.2.0",docs_url="/api/docs")
 app.include_router(backtesting_router)
@@ -72,7 +72,7 @@ def register(body:Credentials)->dict[str,Any]:
     if not re.search(r"[A-Za-z]",body.password) or not re.search(r"\d",body.password): raise HTTPException(422,"Password must include letters and numbers.")
     try: user=create_user(body.email,body.password)
     except Exception as exc:
-        if "UNIQUE constraint failed" in str(exc): raise HTTPException(409,"Account already exists.") from exc
+        if is_integrity_error(exc): raise HTTPException(409,"Account already exists.") from exc
         raise
     token,expires=issue_session(user["id"])
     return {"user":user,"access_token":token,"token_type":"bearer","expires_at":expires}
