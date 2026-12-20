@@ -76,6 +76,7 @@ def _payload(data):
         "base_currency": "USD",
         "price_basis": "split_adjusted",
         "currency_consistency_confirmed": True,
+        "point_in_time_universe_confirmed": True,
         "costs": {
             "commission_bps_per_side": 1,
             "spread_bps_per_side": 1,
@@ -85,11 +86,11 @@ def _payload(data):
             "max_participation_pct": 1,
         },
         "gates": {
-            "min_net_return_pct": -100,
-            "min_annualized_sharpe": -10,
-            "max_drawdown_pct": 100,
-            "min_profit_factor": 0.0001,
-            "min_positive_fold_ratio": 0.5,
+            "min_net_return_pct": 0,
+            "min_annualized_sharpe": 0.5,
+            "max_drawdown_pct": 25,
+            "min_profit_factor": 1.05,
+            "min_positive_fold_ratio": 0.6,
         },
     }
 
