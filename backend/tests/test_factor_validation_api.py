@@ -193,3 +193,27 @@ def test_walk_forward_costs_are_included_in_oos_returns(tmp_path, monkeypatch):
         assert second.status_code == 201, second.text
         assert second.json()["validation"]["net_return_pct"] < first.json()["validation"]["net_return_pct"]
         assert first.json()["manifest_sha256"] != second.json()["manifest_sha256"]
+
+
+
+def test_validation_cannot_weaken_paper_gates_or_skip_universe_attestation(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    with TestClient(app) as client:
+        headers = _register(client, "strategy-gates@example.com")
+        weakened_gate = _payload(_dataset())
+        weakened_gate["gates"]["min_profit_factor"] = 1.0
+        response = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=headers,
+            json=weakened_gate,
+        )
+        assert response.status_code == 422
+
+        missing_attestation = _payload(_dataset())
+        missing_attestation["point_in_time_universe_confirmed"] = False
+        response = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=headers,
+            json=missing_attestation,
+        )
+        assert response.status_code == 422
