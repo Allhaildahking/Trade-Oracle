@@ -135,7 +135,8 @@ assumptions and the report separates each cost component.
 ### Validation design and gates
 
 Default validation uses 252 warm-up bars followed by three sequential
-63-session test folds, rebalancing every five sessions. The strategy is
+63-session test folds, rebalancing every five sessions and annualizing daily
+returns on 252 bars per year. Set 365 for seven-day markets such as crypto. The strategy is
 reinitialized to cash at the start of each fold. The benchmark is an
 equal-weight buy-and-hold universe, gross of costs and reinitialized per fold.
 
