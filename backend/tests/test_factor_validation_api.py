@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import pytest
+
+pd = pytest.importorskip("pandas")
+
+from fastapi.testclient import TestClient
+
+import app.integrations.factor_validation_api as validation_api
+from app.main import app
+from app.storage import connect
+
+
+class _FakeFactorEngine:
+    @classmethod
+    def from_zoo(cls, factor_ids, weights=None, standardize=True):
+        assert factor_ids == ["academic_illiq"]
+        return cls()
+
+    def compute_signal(self, panel):
+        close = panel["close"]
+        # A fixed, deterministic cross-sectional ranking: AAA is selected.
+        return pd.DataFrame(
+            {symbol: [3.0 - i for _ in range(len(close.index))] for i, symbol in enumerate(close.columns)},
+            index=close.index,
+        )
+
+
+def _dataset(bars: int = 101):
+    dates = pd.date_range("2024-01-01", periods=bars, freq="B", tz="UTC")
+    data = {}
+    for symbol, start, drift in (("AAA", 100.0, 1), ("BBB", 80.0, -1), ("CCC", 60.0, -1)):
+        price = start
+        rows = []
+        for i, date in enumerate(dates):
+            if symbol == "AAA":
+                price *= 1.004 if i % 2 else 0.998
+            else:
+                price *= 0.999 if drift < 0 else 1.001
+            rows.append({
+                "date": date.isoformat(),
+                "open": price * 0.999,
+                "high": price * 1.002,
+                "low": price * 0.998,
+                "close": price,
+                "volume": 1_000_000,
+            })
+        data[symbol] = rows
+    return data
+
+
+def _register(client, email):
+    response = client.post("/api/v1/auth/register", json={
+        "email": email, "password": "correct-horse-123"
+    })
+    assert response.status_code == 201
+    return {"Authorization": "Bearer " + response.json()["access_token"]}
+
+
+def _payload(data):
+    return {
+        "factor_ids": ["academic_illiq"],
+        "data": data,
+        "long_count": 1,
+        "short_count": 0,
+        "max_weight": 1.0,
+        "optimizer": "none",
+        "rebalance_every": 5,
+        "train_bars": 60,
+        "test_bars": 20,
+        "folds": 2,
+        "starting_capital": 10000,
+        "costs": {
+            "commission_bps_per_side": 1,
+            "spread_bps_per_side": 1,
+            "slippage_bps_per_side": 1,
+            "market_impact_bps_per_side": 1,
+            "borrow_bps_annual": 0,
+            "max_participation_pct": 1,
+        },
+        "gates": {
+            "min_net_return_pct": -100,
+            "min_annualized_sharpe": -10,
+            "max_drawdown_pct": 100,
+            "min_profit_factor": 0.0001,
+            "min_positive_fold_ratio": 0.5,
+        },
+    }
+
+
+def test_frozen_walk_forward_manifest_integrity_and_paper_promotion(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(validation_api, "settings", type("Settings", (), {"vibe_trading_enabled": True})())
+    monkeypatch.setattr(validation_api, "_load_engine", _FakeFactorEngine)
+    monkeypatch.setattr(validation_api.importlib.metadata, "version", lambda _: "0.1.21")
+
+    with TestClient(app) as client:
+        owner = _register(client, "strategy-owner@example.com")
+        other = _register(client, "strategy-other@example.com")
+        response = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=owner,
+            json=_payload(_dataset()),
+        )
+        assert response.status_code == 201, response.text
+        result = response.json()
+        assert result["manifest"]["schema_version"] == "trade-oracle-factor-strategy/v1"
+        assert result["manifest"]["dataset_sha256"] == result["dataset_sha256"]
+        assert result["manifest"]["validation_sha256"]
+        assert result["validation"]["rebalance_count"] > 0
+        assert result["validation"]["total_cost"] > 0
+        assert len(result["validation"]["folds"]) == 2
+        assert result["execution_authorized"] is False
+
+        detail = client.get(
+            f"/api/v1/research/factor-strategies/{result['id']}", headers=owner
+        )
+        assert detail.status_code == 200
+        assert all(detail.json()["integrity"].values())
+        assert detail.json()["paper_ready"] is True
+        assert client.get(
+            f"/api/v1/research/factor-strategies/{result['id']}", headers=other
+        ).status_code == 404
+
+        promoted = client.post(
+            f"/api/v1/research/factor-strategies/{result['id']}/promote-to-paper",
+            headers=owner,
+        )
+        assert promoted.status_code == 201, promoted.text
+        assert promoted.json()["status"] == "READY_FOR_PAPER"
+        assert promoted.json()["execution_authorized"] is False
+        paper = client.get("/api/v1/paper/strategies", headers=owner)
+        assert len(paper.json()["items"]) == 1
+        assert client.get("/api/v1/paper/strategies", headers=other).json()["items"] == []
+
+
+def test_frozen_dataset_tampering_blocks_paper_promotion(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(validation_api, "settings", type("Settings", (), {"vibe_trading_enabled": True})())
+    monkeypatch.setattr(validation_api, "_load_engine", _FakeFactorEngine)
+    monkeypatch.setattr(validation_api.importlib.metadata, "version", lambda _: "0.1.21")
+
+    with TestClient(app) as client:
+        headers = _register(client, "strategy-tamper@example.com")
+        response = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=headers,
+            json=_payload(_dataset()),
+        )
+        assert response.status_code == 201, response.text
+        manifest_id = response.json()["id"]
+        with connect() as db:
+            db.execute(
+                "UPDATE strategy_manifests SET dataset_json=? WHERE id=?",
+                ('{"tampered":true}', manifest_id),
+            )
+        detail = client.get(
+            f"/api/v1/research/factor-strategies/{manifest_id}", headers=headers
+        )
+        assert detail.status_code == 200
+        assert detail.json()["integrity"]["dataset_valid"] is False
+        assert detail.json()["paper_ready"] is False
+        promoted = client.post(
+            f"/api/v1/research/factor-strategies/{manifest_id}/promote-to-paper",
+            headers=headers,
+        )
+        assert promoted.status_code == 409
+
+
+def test_walk_forward_costs_are_included_in_oos_returns(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(validation_api, "settings", type("Settings", (), {"vibe_trading_enabled": True})())
+    monkeypatch.setattr(validation_api, "_load_engine", _FakeFactorEngine)
+    monkeypatch.setattr(validation_api.importlib.metadata, "version", lambda _: "0.1.21")
+
+    with TestClient(app) as client:
+        headers = _register(client, "strategy-costs@example.com")
+        data = _dataset()
+        low_cost = _payload(data)
+        high_cost = _payload(data)
+        for key in ("commission_bps_per_side", "spread_bps_per_side", "slippage_bps_per_side", "market_impact_bps_per_side"):
+            high_cost["costs"][key] = 50
+        first = client.post("/api/v1/research/factor-strategies", headers=headers, json=low_cost)
+        second = client.post("/api/v1/research/factor-strategies", headers=headers, json=high_cost)
+        assert first.status_code == 201, first.text
+        assert second.status_code == 201, second.text
+        assert second.json()["validation"]["net_return_pct"] < first.json()["validation"]["net_return_pct"]
+        assert first.json()["manifest_sha256"] != second.json()["manifest_sha256"]
