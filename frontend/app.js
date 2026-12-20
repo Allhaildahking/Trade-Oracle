@@ -272,6 +272,31 @@ $("factorValidationResult").addEventListener("click",async e=>{
   $("paperStrategySelect").value=result.id;
  }catch(err){button.disabled=false;notify(err.message)}
 });
+$("strategyImportForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const form=e.target,button=form.querySelector("button");
+ const manifestFile=$("importManifestFile").files[0],datasetFile=$("importDatasetFile").files[0],validationFile=$("importValidationFile").files[0];
+ if(!manifestFile||!datasetFile||!validationFile){notify("Choose all three frozen strategy files.");return}
+ button.disabled=true;button.textContent="Verifying frozen evidence…";
+ try{
+  const [manifestText,datasetCsv,validationText]=await Promise.all([manifestFile.text(),datasetFile.text(),validationFile.text()]);
+  const result=await api("/research/factor-strategies/import",{method:"POST",body:JSON.stringify({manifest:JSON.parse(manifestText),dataset_csv:datasetCsv,validation:JSON.parse(validationText)})});
+  const promote=result.paper_ready?"<button class='button primary' data-promote-import='"+escapeHtml(result.id)+"'>Promote to paper strategy</button>":"<p class='footnote'>The original validation did not pass every paper gate. Promotion remains blocked.</p>";
+  $("strategyImportResult").innerHTML="<article class='workspace-item'><strong>FROZEN STRATEGY IMPORTED · "+escapeHtml(result.id)+"</strong><p>Manifest, OHLCV dataset and validation hashes verified.</p><p>Status: "+escapeHtml(result.status)+" · Execution authorized: no</p>"+promote+"</article>";
+  form.reset();notify("Frozen strategy imported and integrity-checked.");
+ }catch(err){notify(err instanceof SyntaxError?"One of the selected files is not valid JSON.":err.message);$("strategyImportResult").textContent=err.message}
+ finally{button.disabled=false;button.textContent="Verify and import strategy"}
+});
+$("strategyImportResult").addEventListener("click",async e=>{
+ const button=e.target.closest("[data-promote-import]");if(!button)return;
+ button.disabled=true;button.textContent="Promoting…";
+ try{
+  const result=await api("/research/factor-strategies/"+encodeURIComponent(button.dataset.promoteImport)+"/promote-to-paper",{method:"POST"});
+  button.textContent="Ready for paper · "+result.id;
+  await loadPaperStrategies();navigate("paper");$("paperStrategySelect").value=result.id;
+  notify("Imported strategy promoted to simulated paper monitoring only.");
+ }catch(err){button.disabled=false;notify(err.message)}
+});
 $("factorPortfolioForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const button=e.target.querySelector("button");button.disabled=true;button.textContent="Building portfolio…";
