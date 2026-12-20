@@ -8,7 +8,7 @@ import math
 import re
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
@@ -54,6 +54,9 @@ class FactorStrategyRequest(BaseModel):
     test_bars: int = Field(default=63, ge=20, le=252)
     folds: int = Field(default=3, ge=2, le=8)
     starting_capital: float = Field(default=100000.0, gt=0, le=1_000_000_000, allow_inf_nan=False)
+    base_currency: str = Field(pattern=r"^[A-Z]{3}$")
+    price_basis: Literal["raw", "split_adjusted"]
+    currency_consistency_confirmed: bool = False
     annualization_bars: int = Field(default=252, ge=1, le=366)
     costs: CostModel = Field(default_factory=CostModel)
     gates: ValidationGates = Field(default_factory=ValidationGates)
@@ -65,6 +68,8 @@ class FactorStrategyRequest(BaseModel):
             raise ValueError("long_count + short_count cannot exceed the supplied universe")
         if self.short_count and self.long_count < 1:
             raise ValueError("at least one long position is required for long/short")
+        if not self.currency_consistency_confirmed:
+            raise ValueError("confirm that all instruments and dollar-volume inputs use the declared base currency")
         if self.factor_weights is not None:
             if len(self.factor_weights) != len(self.factor_ids):
                 raise ValueError("factor_weights must match factor_ids")
@@ -460,6 +465,9 @@ def freeze_and_validate_strategy(
         "cost_model": body.costs.model_dump(),
         "acceptance_gates": body.gates.model_dump(),
         "starting_capital": body.starting_capital,
+        "base_currency": body.base_currency,
+        "price_basis": body.price_basis,
+        "currency_consistency_confirmed": body.currency_consistency_confirmed,
         "annualization_bars": body.annualization_bars,
         "universe": list(frames),
         "calendar": {
