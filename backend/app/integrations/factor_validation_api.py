@@ -72,7 +72,7 @@ class FactorStrategyRequest(BaseModel):
                 raise ValueError("factor_weights cannot all be zero")
         if math.ceil(self.test_bars / self.rebalance_every) * self.folds > 150:
             raise ValueError("walk-forward is limited to 150 factor rebalances per request")
-        if self.train_bars + self.test_bars * self.folds + 1 > 5000:
+        if self.train_bars + self.test_bars * self.folds + 2 > 5000:
             raise ValueError("walk-forward data requirement exceeds 5,000 bars per symbol")
         return self
 
@@ -300,7 +300,9 @@ def _run_walk_forward(
                 current_weights = {symbol: weight * cost_equity_ratio for symbol, weight in target.items()}
                 last_rebalance = index
 
-            next_returns = close.iloc[index + 1] / close.iloc[index] - 1.0
+            # Signal uses data through today's close; orders fill at tomorrow's
+            # open. The measured holding return runs next-open to following-open.
+            next_returns = panel["open"].iloc[index + 2] / panel["open"].iloc[index + 1] - 1.0
             if not all(math.isfinite(float(value)) for value in next_returns.values):
                 raise ValueError(f"non-finite next-session return after {dates[index].date()}")
             gross_return = sum(weight * float(next_returns[symbol]) for symbol, weight in current_weights.items())
@@ -339,8 +341,8 @@ def _run_walk_forward(
             "fold": fold_number + 1,
             "train_start": dates[0].date().isoformat(),
             "train_end": dates[test_start - 1].date().isoformat(),
-            "test_start": dates[test_start].date().isoformat(),
-            "test_end": dates[test_end].date().isoformat(),
+            "test_start": dates[test_start + 1].date().isoformat(),
+            "test_end": dates[test_end + 1].date().isoformat(),
             "turnover_multiple": round(fold_turnover, 8),
             "rebalance_count": fold_rebalances,
             "costs": {key: round(value, 8) for key, value in fold_costs.items()},
@@ -399,11 +401,11 @@ def freeze_and_validate_strategy(
                 raise HTTPException(404, "Research project not found.")
     try:
         frames, panel = _prepare_data(body.data)
-        required_bars = body.train_bars + body.test_bars * body.folds + 1
+        required_bars = body.train_bars + body.test_bars * body.folds + 2
         if len(next(iter(frames.values()))) < required_bars:
             raise ValueError(
                 f"walk-forward needs at least {required_bars} aligned bars "
-                f"(train {body.train_bars} + {body.folds} x test {body.test_bars} + 1)"
+                f"(train {body.train_bars} + {body.folds} x test {body.test_bars} + 2 for next-open execution)"
             )
         validation = _run_walk_forward(body, panel)
     except HTTPException:
@@ -452,7 +454,7 @@ def freeze_and_validate_strategy(
             "train_bars": body.train_bars,
             "test_bars": body.test_bars,
             "folds": body.folds,
-            "execution_assumption": "signal observed at daily close; rebalance at that close; hold next close-to-close session",
+            "execution_assumption": "signal observed after daily close; fill at next session open; measure next-open to following-open returns",
             "no_parameter_search": True,
         },
         "cost_model": body.costs.model_dump(),
