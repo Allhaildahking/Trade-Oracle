@@ -18,12 +18,15 @@ def test_restart_marks_queued_and_running_benchmarks_failed(tmp_path, monkeypatc
     running_id = str(uuid.uuid4())
 
     with connect() as db:
-        for job_id, status in ((queued_id, "queued"), (running_id, "running")):
+        for job_id, status, kind in (
+            (queued_id, "queued", "alpha_bench"),
+            (running_id, "running", "factor_bench"),
+        ):
             db.execute(
                 """INSERT INTO vibe_research_jobs
                 (id,user_id,kind,config_json,status,created_at)
                 VALUES(?,?,?,?,?,?)""",
-                (job_id, user["id"], "alpha_bench", "{}", status, "2026-12-20T00:00:00+00:00"),
+                (job_id, user["id"], kind, "{}", status, "2026-12-20T00:00:00+00:00"),
             )
 
     mark_interrupted_jobs()
