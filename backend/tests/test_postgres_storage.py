@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 
 from fastapi.testclient import TestClient
@@ -10,7 +11,9 @@ from app.main import app
 from app.storage import connect, initialize_database
 
 
-def test_postgres_http_auth_tenant_storage_and_cascade() -> None:
+def test_postgres_http_auth_tenant_storage_and_cascade(tmp_path, monkeypatch) -> None:
+    if not os.getenv("DATABASE_URL"):
+        monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "postgres-smoke.sqlite3"))
     initialize_database()
     email = f"postgres-smoke-{uuid.uuid4().hex}@example.test"
     password = "SmokeTestPassword123"
