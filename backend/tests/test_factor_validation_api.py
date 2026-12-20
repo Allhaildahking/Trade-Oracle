@@ -1,4 +1,4 @@
-# ruff: noqa: E402, I001
+# ruff: noqa: E402, I001, E501
 from __future__ import annotations
 
 import pytest
