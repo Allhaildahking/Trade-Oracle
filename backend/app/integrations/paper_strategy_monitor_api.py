@@ -131,16 +131,30 @@ def monitor_and_simulate(
                 raise HTTPException(409, "Attach this strategy to a matching-currency paper account first.")
             if set(body.data) != set(manifest["universe"]):
                 raise HTTPException(422, "Monitor data must contain every frozen universe symbol and no extras.")
+            state = json.loads(linked["state_json"])
+            last_processed = state["last_processed_date"]
+            # Keep every accepted bar so later monitor calls can build causal
+            # factor histories without requiring the client to resend old data.
+            persisted = db.execute(
+                "SELECT symbol,bar_json FROM paper_strategy_bars WHERE paper_strategy_id=? AND user_id=?",
+                (strategy_id, user["id"]),
+            ).fetchall()
             merged: dict[str, list[dict[str, Any]]] = {}
             for symbol in manifest["universe"]:
                 by_date = {item["date"]: item for item in frozen_data[symbol]}
+                for saved in persisted:
+                    if saved["symbol"] == symbol:
+                        item = json.loads(saved["bar_json"])
+                        by_date[item["date"]] = item
                 for item in body.data[symbol]:
+                    if item.get("date", "") <= last_processed:
+                        raise HTTPException(409, "Monitor input contains a duplicate or stale date; send only bars newer than the last processed date.")
+                    if item["date"] in by_date:
+                        raise HTTPException(409, "Monitor input contains a duplicate daily bar.")
                     by_date[item["date"]] = item
                 merged[symbol] = sorted(by_date.values(), key=lambda item: item["date"])
             _, panel = _prepare_data(merged)
             dates = list(panel["close"].index)
-            state = json.loads(linked["state_json"])
-            last_processed = state["last_processed_date"]
             new_dates = [stamp for stamp in dates if stamp.isoformat() > last_processed]
             if not new_dates:
                 raise HTTPException(409, "No new daily bars. Duplicate or stale market data was rejected.")
@@ -236,6 +250,15 @@ def monitor_and_simulate(
                     "equity": equity_close,
                 })
                 equity_marks.append({"date": day, "equity": round(equity_close, 8)})
+            for symbol in manifest["universe"]:
+                for item in body.data[symbol]:
+                    db.execute(
+                        """INSERT INTO paper_strategy_bars
+                        (id,user_id,paper_strategy_id,symbol,bar_date,bar_json)
+                        VALUES(?,?,?,?,?,?)""",
+                        (str(uuid.uuid4()), user["id"], strategy_id, symbol,
+                         item["date"], json.dumps(item, sort_keys=True, allow_nan=False)),
+                    )
             for fill in fills:
                 db.execute(
                     """INSERT INTO paper_strategy_fills
