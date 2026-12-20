@@ -74,6 +74,10 @@ The all-instrument fail-closed news outage branch (#22) was superseded by the la
 - Escaped single quotes in dynamic HTML rendering to protect single-quoted attributes.
 - Strategy readiness documentation refreshed.
 
+## Deployment topology note
+
+- The Alpha Zoo worker and restart-recovery logic are process-local and assume one active Trade Oracle service instance. PR #31 and PR #30 previews temporarily share the same Neon project. Suspend the PR #31 preview before the merged PR #30 preview becomes the sole writer; do not run multiple app instances against this shared database until the job queue has a distributed lease/worker design.
+
 ## Remaining release gates
 
 - PostgreSQL CI integration test must pass on the latest PR #31 head.
