@@ -99,4 +99,16 @@ def initialize_database() -> None:
         );
         CREATE INDEX IF NOT EXISTS paper_strategy_bars_user_idx
           ON paper_strategy_bars(user_id,paper_strategy_id,bar_date);
+        CREATE TABLE IF NOT EXISTS paper_strategy_equity_marks(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          paper_strategy_id TEXT NOT NULL REFERENCES paper_strategies(id) ON DELETE CASCADE,
+          account_id TEXT NOT NULL REFERENCES paper_accounts(id) ON DELETE CASCADE,
+          mark_date TEXT NOT NULL,equity TEXT NOT NULL,cash TEXT NOT NULL,
+          fees_paid TEXT NOT NULL,benchmark_equity TEXT NOT NULL,
+          turnover_notional TEXT NOT NULL,daily_return TEXT NOT NULL,
+          benchmark_return TEXT NOT NULL,
+          UNIQUE(paper_strategy_id,mark_date)
+        );
+        CREATE INDEX IF NOT EXISTS paper_strategy_marks_user_idx
+          ON paper_strategy_equity_marks(user_id,paper_strategy_id,mark_date);
         """)
