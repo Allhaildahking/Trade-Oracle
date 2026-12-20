@@ -280,7 +280,9 @@ $("strategyImportForm").addEventListener("submit",async e=>{
  button.disabled=true;button.textContent="Verifying frozen evidence…";
  try{
   const [manifestText,datasetCsv,validationText]=await Promise.all([manifestFile.text(),datasetFile.text(),validationFile.text()]);
-  const result=await api("/research/factor-strategies/import",{method:"POST",body:JSON.stringify({manifest:JSON.parse(manifestText),dataset_csv:datasetCsv,validation:JSON.parse(validationText)})});
+  const manifestPackage=JSON.parse(manifestText),manifest=manifestPackage.manifest;
+  if(!manifest||!manifestPackage.manifest_sha256)throw new Error("Manifest file must include the exported manifest and its SHA-256 envelope.");
+  const result=await api("/research/factor-strategies/import",{method:"POST",body:JSON.stringify({manifest,manifest_sha256:manifestPackage.manifest_sha256,dataset_csv:datasetCsv,validation:JSON.parse(validationText)})});
   const promote=result.paper_ready?"<button class='button primary' data-promote-import='"+escapeHtml(result.id)+"'>Promote to paper strategy</button>":"<p class='footnote'>The original validation did not pass every paper gate. Promotion remains blocked.</p>";
   $("strategyImportResult").innerHTML="<article class='workspace-item'><strong>FROZEN STRATEGY IMPORTED · "+escapeHtml(result.id)+"</strong><p>Manifest, OHLCV dataset and validation hashes verified.</p><p>Status: "+escapeHtml(result.status)+" · Execution authorized: no</p>"+promote+"</article>";
   form.reset();notify("Frozen strategy imported and integrity-checked.");
