@@ -36,6 +36,8 @@ def _dataset(bars: int = 102):
         for i, date in enumerate(dates):
             if symbol == "AAA":
                 price *= 1.004 if i % 2 else 0.998
+            elif symbol == "BBB":
+                price *= 1.001 if i % 2 else 0.9995
             else:
                 price *= 0.999 if drift < 0 else 1.001
             rows.append({
@@ -62,10 +64,10 @@ def _payload(data):
     return {
         "factor_ids": ["academic_illiq"],
         "data": data,
-        "long_count": 1,
+        "long_count": 2,
         "short_count": 0,
-        "max_weight": 1.0,
-        "optimizer": "none",
+        "max_weight": 0.7,
+        "optimizer": "equal_volatility",
         "rebalance_every": 5,
         "train_bars": 60,
         "test_bars": 20,
