@@ -75,7 +75,11 @@ def test_postgres_http_auth_tenant_storage_and_cascade(tmp_path, monkeypatch) ->
             (project_id, first_user_id),
         ).fetchone()
         assert row["name"] == "PostgreSQL smoke test"
-        db.execute("DELETE FROM users WHERE id IN (?,?)", (first_user_id, second.json()["user"]["id"]))
+        second_user_id = second.json()["user"]["id"]
+        db.execute(
+            "DELETE FROM users WHERE id IN (?,?)",
+            (first_user_id, second_user_id),
+        )
         assert db.execute(
             "SELECT COUNT(*) AS count FROM sessions WHERE user_id IN (?,?)",
             (first_user_id, second.json()["user"]["id"]),
