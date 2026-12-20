@@ -26,7 +26,7 @@ class _FakeFactorEngine:
         )
 
 
-def _dataset(bars: int = 101):
+def _dataset(bars: int = 102):
     dates = pd.date_range("2024-01-01", periods=bars, freq="B", tz="UTC")
     data = {}
     for symbol, start, drift in (("AAA", 100.0, 1), ("BBB", 80.0, -1), ("CCC", 60.0, -1)):
