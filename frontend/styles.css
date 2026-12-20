@@ -111,7 +111,7 @@ body{background:var(--bg);color:var(--text);font-family:Inter,"DM Sans",system-u
 .primary{background:linear-gradient(135deg,#5b9df0,#3978ce);box-shadow:0 5px 16px #2c70c633}
 .primary:hover{background:linear-gradient(135deg,#75b0ff,#4b8ce0)}
 .subtle{background:#15263b;border-color:#2b4665;color:#c0d8f6}
-input,select,textarea,.auth-card input,.inline-form input,.inline-form select,.stack-form input,.stack-form select,.stack-form textarea{border:1px solid #2a3d55;background:#081321;color:#edf3fb;border-radius:9px;padding:12px 13px;font:13px inherit;min-height:42px}
+input,select,textarea,.auth-card input,.inline-form input,.inline-form select,.stack-form input,.stack-form select,.stack-form textarea{border:1px solid #2a3d55;background:#081321;color:#edf3fb;border-radius:9px;padding:12px 13px;font:inherit;font-size:13px;min-height:42px}
 input:focus,select:focus,textarea:focus{outline:2px solid #5b9df055;border-color:#69a8ff}
 label{color:#aab8ca;font-size:12px;line-height:1.5}
 .workspace-item{background:#0b1726;border-color:#21354e;border-radius:10px;padding:15px}
