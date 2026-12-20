@@ -50,5 +50,6 @@ jobs:
 
       - name: PostgreSQL storage integration
         env:
+          APP_ENV: production
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trade_oracle_test
         run: pytest backend/tests/test_postgres_storage.py
