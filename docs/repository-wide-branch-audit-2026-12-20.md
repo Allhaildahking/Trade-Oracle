@@ -63,12 +63,14 @@ The all-instrument fail-closed news outage branch (#22) was superseded by the la
 
 ## Additional hardening performed in PR #31
 
-- PostgreSQL storage backend selected by `DATABASE_URL`, with SQLite retained for local development.
+- PostgreSQL storage backend selected by `DATABASE_URL`, with SQLite retained for local development; production mode now refuses to start on ephemeral SQLite if `DATABASE_URL` is missing.
 - Portable integrity-error handling and a PostgreSQL HTTP integration test covering registration, login, duplicate-account rejection, tenant isolation, research writes and cascading cleanup.
 - Corrected walk-forward turnover to accumulate traded notional and normalize turnover multiples.
 - Conditional atomic manual paper-order close.
 - Row-level/write-lock serialization for concurrent paper-strategy monitor updates.
 - Startup recovery marks queued/running Alpha Zoo benchmark jobs as failed after a process restart instead of leaving them permanently stuck.
+- Startup validates `VIBE_TRADING_HOME` is outside the repository and creates the configured directory when absent.
+- Factor validation rejects multiple intraday bars on the same UTC date instead of treating them as daily OHLCV observations.
 - Escaped single quotes in dynamic HTML rendering to protect single-quoted attributes.
 - Strategy readiness documentation refreshed.
 
