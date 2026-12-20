@@ -247,6 +247,7 @@ def _run_walk_forward(
         last_rebalance = -10**9
 
         for index in range(test_start, test_end):
+            equity_at_day_start = equity
             if index - last_rebalance >= body.rebalance_every:
                 prefix = {key: frame.iloc[: index + 1].copy() for key, frame in panel.items()}
                 longs, shorts = _target_weights(
@@ -288,12 +289,14 @@ def _run_walk_forward(
                         transaction_cost += amount
                     fold_turnover += delta
                     total_turnover += delta
+                equity_before_cost = equity
                 equity -= transaction_cost
                 if equity <= 0:
                     raise ValueError("transaction costs exhausted strategy equity")
                 fold_rebalances += 1
                 total_rebalances += 1
-                current_weights = target
+                cost_equity_ratio = equity_before_cost / equity
+                current_weights = {symbol: weight * cost_equity_ratio for symbol, weight in target.items()}
                 last_rebalance = index
 
             next_returns = close.iloc[index + 1] / close.iloc[index] - 1.0
@@ -304,11 +307,10 @@ def _run_walk_forward(
             borrow_amount = equity * short_exposure * cost.borrow_bps_annual / 10000.0 / 252.0
             fold_costs["borrow"] += borrow_amount
             total_costs["borrow"] += borrow_amount
-            equity_before_day = equity
             equity = equity * (1.0 + gross_return) - borrow_amount
             if not math.isfinite(equity) or equity <= 0:
                 raise ValueError("strategy equity reached zero or became non-finite")
-            fold_returns.append(equity / equity_before_day - 1.0)
+            fold_returns.append(equity / equity_at_day_start - 1.0)
 
             # Drift holdings with realized returns. The next rebalance trades from
             # these actual post-market weights rather than yesterday's target.
