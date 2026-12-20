@@ -49,11 +49,17 @@ def test_promoted_strategy_attaches_monitors_and_fills_at_next_open(tmp_path, mo
                 })
             new_data[symbol] = fresh
 
+        first_batch = {symbol: rows[:2] for symbol, rows in new_data.items()}
         monitored = client.post(f"/api/v1/paper/strategies/{strategy_id}/monitor",
-                                headers=headers, json={"data": new_data})
+                                headers=headers, json={"data": first_batch})
+        assert monitored.status_code == 200, monitored.text
+        assert monitored.json()["processed_bars"] == 2
+        second_batch = {symbol: rows[2:] for symbol, rows in new_data.items()}
+        monitored = client.post(f"/api/v1/paper/strategies/{strategy_id}/monitor",
+                                headers=headers, json={"data": second_batch})
         assert monitored.status_code == 200, monitored.text
         result = monitored.json()
-        assert result["processed_bars"] == 5
+        assert result["processed_bars"] == 3
         assert result["fills"]
         assert all(fill["fill_type"] == "simulated_next_open" for fill in result["fills"])
         assert result["broker_connected"] is False
@@ -63,7 +69,7 @@ def test_promoted_strategy_attaches_monitors_and_fills_at_next_open(tmp_path, mo
         assert state.status_code == 200
         assert state.json()["fills"]
         duplicate = client.post(f"/api/v1/paper/strategies/{strategy_id}/monitor",
-                                headers=headers, json={"data": new_data})
+                                headers=headers, json={"data": second_batch})
         assert duplicate.status_code == 409
 
         other = _register(client, "monitor-other@example.com")
