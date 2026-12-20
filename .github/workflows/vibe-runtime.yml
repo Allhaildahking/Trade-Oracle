@@ -37,3 +37,5 @@ jobs:
       - name: Verify a live public market-data provider
         if: github.event_name != 'workflow_dispatch' || inputs.verify_market_provider
         run: python scripts/verify_vibe_runtime.py --provider-smoke
+      - name: Test frozen cost-aware walk-forward strategy workflow
+        run: pytest -q backend/tests/test_factor_validation_api.py
