@@ -18,24 +18,25 @@ from app.integrations.factor_portfolio_api import _load_engine
 from app.storage import connect
 
 router = APIRouter(prefix="/api/v1/research/factor-strategies", tags=["factor strategy validation"])
+_FACTOR_ID = __import__("re").compile(r"^[a-z][a-z0-9]+_[a-z0-9_]+$")
 paper_router = APIRouter(prefix="/api/v1/paper/strategies", tags=["paper strategies"])
 
 
 class CostModel(BaseModel):
-    commission_bps_per_side: float = Field(default=2.0, ge=0, le=100)
-    spread_bps_per_side: float = Field(default=3.0, ge=0, le=200)
-    slippage_bps_per_side: float = Field(default=5.0, ge=0, le=200)
-    market_impact_bps_per_side: float = Field(default=10.0, ge=0, le=500)
-    borrow_bps_annual: float = Field(default=300.0, ge=0, le=10000)
-    max_participation_pct: float = Field(default=1.0, gt=0, le=20)
+    commission_bps_per_side: float = Field(default=2.0, ge=0, le=100, allow_inf_nan=False)
+    spread_bps_per_side: float = Field(default=3.0, ge=0, le=200, allow_inf_nan=False)
+    slippage_bps_per_side: float = Field(default=5.0, ge=0, le=200, allow_inf_nan=False)
+    market_impact_bps_per_side: float = Field(default=10.0, ge=0, le=500, allow_inf_nan=False)
+    borrow_bps_annual: float = Field(default=300.0, ge=0, le=10000, allow_inf_nan=False)
+    max_participation_pct: float = Field(default=1.0, gt=0, le=20, allow_inf_nan=False)
 
 
 class ValidationGates(BaseModel):
-    min_net_return_pct: float = 0.0
-    min_annualized_sharpe: float = 0.5
-    max_drawdown_pct: float = Field(default=25.0, gt=0, le=100)
-    min_profit_factor: float = Field(default=1.05, gt=0)
-    min_positive_fold_ratio: float = Field(default=0.6, ge=0.5, le=1)
+    min_net_return_pct: float = Field(default=0.0, ge=-100, le=10000, allow_inf_nan=False)
+    min_annualized_sharpe: float = Field(default=0.5, ge=-10, le=20, allow_inf_nan=False)
+    max_drawdown_pct: float = Field(default=25.0, gt=0, le=100, allow_inf_nan=False)
+    min_profit_factor: float = Field(default=1.05, gt=0, allow_inf_nan=False)
+    min_positive_fold_ratio: float = Field(default=0.6, ge=0.5, le=1, allow_inf_nan=False)
 
 
 class FactorStrategyRequest(BaseModel):
@@ -44,14 +45,14 @@ class FactorStrategyRequest(BaseModel):
     factor_weights: list[float] | None = None
     long_count: int = Field(default=5, ge=1, le=20)
     short_count: int = Field(default=0, ge=0, le=20)
-    max_weight: float = Field(default=0.2, gt=0, le=1)
+    max_weight: float = Field(default=0.2, gt=0, le=1, allow_inf_nan=False)
     standardize: bool = True
     optimizer: str = Field(default="equal_volatility", pattern=r"^(equal_volatility|none)$")
     rebalance_every: int = Field(default=5, ge=1, le=20)
     train_bars: int = Field(default=252, ge=60, le=2000)
     test_bars: int = Field(default=63, ge=20, le=252)
     folds: int = Field(default=3, ge=2, le=8)
-    starting_capital: float = Field(default=100000.0, gt=0, le=1_000_000_000)
+    starting_capital: float = Field(default=100000.0, gt=0, le=1_000_000_000, allow_inf_nan=False)
     costs: CostModel = Field(default_factory=CostModel)
     gates: ValidationGates = Field(default_factory=ValidationGates)
     project_id: str | None = None
@@ -387,8 +388,8 @@ def freeze_and_validate_strategy(
     """Freeze all strategy inputs, run chronological OOS folds, and persist the evidence."""
     if not settings.vibe_trading_enabled:
         raise HTTPException(503, "Enable VIBE_TRADING_ENABLED to validate Vibe-Trading factor strategies.")
-    if len(set(body.factor_ids)) != len(body.factor_ids):
-        raise HTTPException(422, "factor_ids must be distinct")
+    if len(set(body.factor_ids)) != len(body.factor_ids) or not all(_FACTOR_ID.fullmatch(item) for item in body.factor_ids):
+        raise HTTPException(422, "factor_ids must be distinct valid Alpha Zoo identifiers.")
     if body.project_id:
         with connect() as db:
             if not db.execute(
