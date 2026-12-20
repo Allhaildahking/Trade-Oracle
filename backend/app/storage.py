@@ -55,6 +55,10 @@ def database_path() -> Path:
 @contextmanager
 def connect() -> Iterator[Any]:
     url = database_url()
+    if not url and os.getenv("APP_ENV", "development").lower() == "production":
+        raise RuntimeError(
+            "DATABASE_URL is required in production; refusing ephemeral SQLite storage."
+        )
     if url:
         db: Any = PostgresConnection(
             psycopg.connect(url, connect_timeout=10, row_factory=dict_row)
