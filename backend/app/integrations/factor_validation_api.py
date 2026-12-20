@@ -54,6 +54,7 @@ class FactorStrategyRequest(BaseModel):
     test_bars: int = Field(default=63, ge=20, le=252)
     folds: int = Field(default=3, ge=2, le=8)
     starting_capital: float = Field(default=100000.0, gt=0, le=1_000_000_000, allow_inf_nan=False)
+    annualization_bars: int = Field(default=252, ge=1, le=366)
     costs: CostModel = Field(default_factory=CostModel)
     gates: ValidationGates = Field(default_factory=ValidationGates)
     project_id: str | None = None
@@ -144,7 +145,7 @@ def _target_weights(
         engine = engine_type.from_zoo(factor_ids, weights=factor_weights, standardize=standardize)
         scores = engine.compute_signal(panel)
         latest_date = panel["close"].index[-1]
-        latest = scores.loc[latest_date].dropna().sort_values(ascending=False)
+        latest = scores.loc[latest_date].replace([float("inf"), float("-inf")], float("nan")).dropna().sort_values(ascending=False)
     except Exception as exc:
         raise ValueError(f"Alpha Zoo signal calculation failed: {type(exc).__name__}: {exc}") from exc
     if len(latest) < long_count + short_count:
@@ -186,7 +187,7 @@ def _target_weights(
     return side(longs, 1.0, long_budget), side(shorts, -1.0, short_budget)
 
 
-def _path_metrics(returns: list[float], starting_capital: float) -> dict[str, Any]:
+def _path_metrics(returns: list[float], starting_capital: float, annualization_bars: int) -> dict[str, Any]:
     if not returns:
         raise ValueError("walk-forward fold produced no out-of-sample returns")
     equity = [starting_capital]
@@ -203,12 +204,12 @@ def _path_metrics(returns: list[float], starting_capital: float) -> dict[str, An
     mean = sum(returns) / len(returns)
     variance = sum((value - mean) ** 2 for value in returns) / max(1, len(returns) - 1)
     std = math.sqrt(variance)
-    sharpe = mean / std * math.sqrt(252) if std > 1e-12 else 0.0
+    sharpe = mean / std * math.sqrt(annualization_bars) if std > 1e-12 else 0.0
     gains = sum(value for value in returns if value > 0)
     losses = abs(sum(value for value in returns if value < 0))
     profit_factor = gains / losses if losses > 1e-15 else None
     total_return = equity[-1] / starting_capital - 1.0
-    cagr = (equity[-1] / starting_capital) ** (252 / len(returns)) - 1.0
+    cagr = (equity[-1] / starting_capital) ** (annualization_bars / len(returns)) - 1.0
     return {
         "observations": len(returns),
         "starting_equity": round(starting_capital, 8),
@@ -308,7 +309,7 @@ def _run_walk_forward(
                 raise ValueError(f"non-finite next-session return after {dates[index].date()}")
             gross_return = sum(weight * float(next_returns[symbol]) for symbol, weight in current_weights.items())
             short_exposure = sum(abs(weight) for weight in current_weights.values() if weight < 0)
-            borrow_amount = equity * short_exposure * cost.borrow_bps_annual / 10000.0 / 252.0
+            borrow_amount = equity * short_exposure * cost.borrow_bps_annual / 10000.0 / body.annualization_bars
             fold_costs["borrow"] += borrow_amount
             total_costs["borrow"] += borrow_amount
             equity = equity * (1.0 + gross_return) - borrow_amount
@@ -337,7 +338,7 @@ def _run_walk_forward(
                 for symbol, weight in benchmark_weights.items()
             }
 
-        metrics = _path_metrics(fold_returns, body.starting_capital)
+        metrics = _path_metrics(fold_returns, body.starting_capital, body.annualization_bars)
         metrics.update({
             "fold": fold_number + 1,
             "train_start": dates[0].date().isoformat(),
@@ -352,8 +353,8 @@ def _run_walk_forward(
         folds.append(metrics)
         all_returns.extend(fold_returns)
 
-    overall = _path_metrics(all_returns, body.starting_capital)
-    benchmark = _path_metrics(benchmark_returns, body.starting_capital)
+    overall = _path_metrics(all_returns, body.starting_capital, body.annualization_bars)
+    benchmark = _path_metrics(benchmark_returns, body.starting_capital, body.annualization_bars)
     positive_ratio = sum(item["net_return_pct"] > 0 for item in folds) / len(folds)
     gates = {
         "net_return": overall["net_return_pct"] >= body.gates.min_net_return_pct,
@@ -461,6 +462,7 @@ def freeze_and_validate_strategy(
         "cost_model": body.costs.model_dump(),
         "acceptance_gates": body.gates.model_dump(),
         "starting_capital": body.starting_capital,
+        "annualization_bars": body.annualization_bars,
         "universe": list(frames),
         "calendar": {
             "first_bar": next(iter(frames.values())).index[0].isoformat(),
