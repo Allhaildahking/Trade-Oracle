@@ -1,27 +1,75 @@
-# ruff: noqa: E401, E501, E701, E702, I001, F401, B008
-"""Persistent tenant-scoped SQLite workspace."""
+# ruff: noqa: E501
+"""Tenant-scoped persistent workspace storage (SQLite locally, PostgreSQL when configured)."""
 from __future__ import annotations
-import os
-import sqlite3
-from contextlib import contextmanager
-from pathlib import Path
+
 from collections.abc import Iterator
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import sqlite3
+from typing import Any
+
+import psycopg
+from psycopg.rows import dict_row
+
+
+class PostgresConnection:
+    """Small DB-API compatibility layer for the app's existing qmark SQL."""
+
+    def __init__(self, connection: psycopg.Connection[Any]) -> None:
+        self._connection = connection
+
+    def execute(self, sql: str, parameters: tuple[Any, ...] = ()) -> Any:
+        # Application SQL uses positional qmark placeholders in both backends.
+        return self._connection.execute(sql.replace("?", "%s"), parameters)
+
+    def executescript(self, script: str) -> None:
+        # The schema contains ordinary DDL statements separated by semicolons.
+        for statement in script.split(";"):
+            if statement.strip():
+                self._connection.execute(statement)
+
+    def commit(self) -> None:
+        self._connection.commit()
+
+    def rollback(self) -> None:
+        self._connection.rollback()
+
+    def close(self) -> None:
+        self._connection.close()
+
+
+def database_url() -> str:
+    return os.getenv("DATABASE_URL", "").strip()
+
 
 def database_path() -> Path:
-    raw=os.getenv("TRADE_ORACLE_DATABASE","data/trade_oracle.sqlite3")
-    path=Path(raw).expanduser()
-    if not path.is_absolute(): path=Path.cwd()/path
-    path.parent.mkdir(parents=True,exist_ok=True)
+    raw = os.getenv("TRADE_ORACLE_DATABASE", "data/trade_oracle.sqlite3")
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
+
 @contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    db = sqlite3.connect(database_path(), timeout=15)
-    db.row_factory = sqlite3.Row
-    try:
+def connect() -> Iterator[Any]:
+    url = database_url()
+    if not url and os.getenv("APP_ENV", "development").lower() == "production":
+        raise RuntimeError(
+            "DATABASE_URL is required in production; refusing ephemeral SQLite storage."
+        )
+    if url:
+        db: Any = PostgresConnection(
+            psycopg.connect(url, connect_timeout=10, row_factory=dict_row)
+        )
+    else:
+        db = sqlite3.connect(database_path(), timeout=15)
+        db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA busy_timeout=15000")
+    try:
         yield db
         db.commit()
     except Exception:
@@ -30,10 +78,15 @@ def connect() -> Iterator[sqlite3.Connection]:
     finally:
         db.close()
 
+
+def is_integrity_error(exc: Exception) -> bool:
+    """Recognize uniqueness/foreign-key violations from either supported backend."""
+    return isinstance(exc, (sqlite3.IntegrityError, psycopg.IntegrityError))
+
+
 def initialize_database() -> None:
-    with connect() as db:
-        db.executescript("""
-        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL);
+    schema = """
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
         CREATE TABLE IF NOT EXISTS research_projects(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -111,4 +164,6 @@ def initialize_database() -> None:
         );
         CREATE INDEX IF NOT EXISTS paper_strategy_marks_user_idx
           ON paper_strategy_equity_marks(user_id,paper_strategy_id,mark_date);
-        """)
+    """
+    with connect() as db:
+        db.executescript(schema)

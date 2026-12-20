@@ -118,6 +118,10 @@ def test_frozen_walk_forward_manifest_integrity_and_paper_promotion(tmp_path, mo
         assert result["manifest"]["validation_sha256"]
         assert result["validation"]["rebalance_count"] > 0
         assert result["validation"]["total_cost"] > 0
+        assert result["validation"]["total_turnover_notional"] > 0
+        assert result["validation"]["turnover_multiple"] == pytest.approx(
+            result["validation"]["total_turnover_notional"] / (10000 * 2)
+        )
         assert len(result["validation"]["folds"]) == 2
         assert result["execution_authorized"] is False
 
@@ -363,3 +367,12 @@ def test_frozen_strategy_import_rejects_modified_ohlcv_csv(tmp_path, monkeypatch
         )
         assert imported.status_code == 422
         assert "dataset hash" in imported.json()["detail"].lower()
+
+
+def test_factor_validation_rejects_intraday_duplicate_utc_days() -> None:
+    data = _dataset()
+    data["AAA"][1]["date"] = data["AAA"][0]["date"].replace(
+        "T00:00:00+00:00", "T12:00:00+00:00"
+    )
+    with pytest.raises(ValueError, match="one bar per UTC day"):
+        validation_api._prepare_data(data)

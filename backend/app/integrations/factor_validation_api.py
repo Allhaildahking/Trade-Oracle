@@ -128,6 +128,8 @@ def _prepare_data(raw: dict[str, list[dict[str, Any]]]) -> tuple[dict[str, pd.Da
         frame = frame.sort_values("date").set_index("date")
         if frame.index.has_duplicates:
             raise ValueError(f"{symbol} contains duplicate timestamps")
+        if frame.index.normalize().has_duplicates:
+            raise ValueError(f"{symbol} contains more than one bar per UTC day; daily OHLCV data is required")
         for column in ("open", "high", "low", "close", "volume"):
             frame[column] = pd.to_numeric(frame[column], errors="raise")
         values = frame[["open", "high", "low", "close", "volume"]]
@@ -312,8 +314,8 @@ def _run_walk_forward(
                         fold_costs[key] += amount
                         total_costs[key] += amount
                         transaction_cost += amount
-                    fold_turnover += delta
-                    total_turnover += delta
+                    fold_turnover += notional
+                    total_turnover += notional
                 equity -= transaction_cost
                 if equity <= 0:
                     raise ValueError("transaction costs exhausted strategy equity")
@@ -365,7 +367,7 @@ def _run_walk_forward(
             "train_end": dates[test_start - 1].date().isoformat(),
             "test_start": dates[test_start + 1].date().isoformat(),
             "test_end": dates[test_end + 1].date().isoformat(),
-            "turnover_multiple": round(fold_turnover, 8),
+            "turnover_multiple": round(fold_turnover / body.starting_capital, 8),
             "rebalance_count": fold_rebalances,
             "costs": {key: round(value, 8) for key, value in fold_costs.items()},
             "total_cost": round(sum(fold_costs.values()), 8),
@@ -395,7 +397,8 @@ def _run_walk_forward(
         "costs": {key: round(value, 8) for key, value in total_costs.items()},
         "total_cost": round(sum(total_costs.values()), 8),
         "total_cost_pct_of_starting_capital": round(sum(total_costs.values()) / (body.starting_capital * body.folds) * 100.0, 8),
-        "turnover_multiple": round(total_turnover, 8),
+        "total_turnover_notional": round(total_turnover, 8),
+        "turnover_multiple": round(total_turnover / (body.starting_capital * body.folds), 8),
         "rebalance_count": total_rebalances,
         "gates": gates,
         "paper_ready": all(gates.values()),
