@@ -68,6 +68,16 @@ def test_promoted_strategy_attaches_monitors_and_fills_at_next_open(tmp_path, mo
         state = client.get(f"/api/v1/paper/strategies/{strategy_id}/monitor", headers=headers)
         assert state.status_code == 200
         assert state.json()["fills"]
+        report = client.get(f"/api/v1/paper/strategies/{strategy_id}/report", headers=headers)
+        assert report.status_code == 200, report.text
+        report_data = report.json()
+        assert report_data["paper"]["ending_equity"] > 0
+        assert report_data["period"]["daily_marks"] == 5
+        assert report_data["paper"]["fill_count"] == len(state.json()["fills"])
+        assert report_data["benchmark"]["name"].startswith("equal-weight buy-and-hold")
+        assert report_data["frozen_backtest_oos"]["benchmark"]
+        assert report_data["execution_mode"] == "SIMULATED_ONLY"
+        assert report_data["live_execution_authorized"] is False
         duplicate = client.post(f"/api/v1/paper/strategies/{strategy_id}/monitor",
                                 headers=headers, json={"data": second_batch})
         assert duplicate.status_code == 409
