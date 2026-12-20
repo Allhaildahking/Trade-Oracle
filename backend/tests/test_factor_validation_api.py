@@ -1,6 +1,8 @@
 # ruff: noqa: E402, I001, E501
 from __future__ import annotations
 
+import csv
+import io
 import pytest
 
 pd = pytest.importorskip("pandas")
@@ -264,3 +266,97 @@ def test_frozen_strategy_artifacts_are_downloadable_and_integrity_checked(tmp_pa
             f"/api/v1/research/factor-strategies/{manifest_id}/export/dataset",
             headers=_register(client, "strategy-export-other@example.com"),
         ).status_code == 404
+
+
+def test_frozen_strategy_import_restores_manifest_dataset_and_validation(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(validation_api, "settings", type("Settings", (), {"vibe_trading_enabled": True})())
+    monkeypatch.setattr(validation_api, "_load_engine", _FakeFactorEngine)
+    monkeypatch.setattr(validation_api.importlib.metadata, "version", lambda _: "0.1.21")
+
+    with TestClient(app) as client:
+        headers = _register(client, "strategy-import@example.com")
+        created = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=headers,
+            json=_payload(_dataset()),
+        )
+        assert created.status_code == 201, created.text
+        result = created.json()
+
+        output = io.StringIO(newline="")
+        writer = csv.DictWriter(
+            output,
+            fieldnames=["symbol", "date", "open", "high", "low", "close", "volume"],
+        )
+        writer.writeheader()
+        for symbol, bars in _dataset().items():
+            for bar in bars:
+                writer.writerow({"symbol": symbol, **bar})
+
+        with connect() as db:
+            db.execute("DELETE FROM strategy_manifests WHERE id=?", (result["id"],))
+
+        imported = client.post(
+            "/api/v1/research/factor-strategies/import",
+            headers=headers,
+            json={
+                "manifest": result["manifest"],
+                "dataset_csv": output.getvalue(),
+                "validation": result["validation"],
+            },
+        )
+        assert imported.status_code == 201, imported.text
+        assert imported.json()["id"] == result["id"]
+        assert imported.json()["paper_ready"] is True
+        assert all(imported.json()["integrity"].values())
+
+        detail = client.get(
+            f"/api/v1/research/factor-strategies/{result['id']}",
+            headers=headers,
+        )
+        assert detail.status_code == 200
+        assert all(detail.json()["integrity"].values())
+
+
+def test_frozen_strategy_import_rejects_modified_ohlcv_csv(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRADE_ORACLE_DATABASE", str(tmp_path / "oracle.sqlite3"))
+    monkeypatch.setattr(validation_api, "settings", type("Settings", (), {"vibe_trading_enabled": True})())
+    monkeypatch.setattr(validation_api, "_load_engine", _FakeFactorEngine)
+    monkeypatch.setattr(validation_api.importlib.metadata, "version", lambda _: "0.1.21")
+
+    with TestClient(app) as client:
+        headers = _register(client, "strategy-import-tamper@example.com")
+        created = client.post(
+            "/api/v1/research/factor-strategies",
+            headers=headers,
+            json=_payload(_dataset()),
+        )
+        assert created.status_code == 201, created.text
+        result = created.json()
+        output = io.StringIO(newline="")
+        writer = csv.DictWriter(
+            output,
+            fieldnames=["symbol", "date", "open", "high", "low", "close", "volume"],
+        )
+        writer.writeheader()
+        for symbol, bars in _dataset().items():
+            for bar in bars:
+                changed = dict(bar)
+                if symbol == "AAA" and changed["date"] == bars[0]["date"]:
+                    changed["close"] += 0.01
+                writer.writerow({"symbol": symbol, **changed})
+
+        with connect() as db:
+            db.execute("DELETE FROM strategy_manifests WHERE id=?", (result["id"],))
+        imported = client.post(
+            "/api/v1/research/factor-strategies/import",
+            headers=headers,
+            json={
+                "manifest": result["manifest"],
+                "dataset_csv": output.getvalue(),
+                "validation": result["validation"],
+            },
+        )
+        assert imported.status_code == 422
+        assert "dataset hash" in imported.json()["detail"].lower()
