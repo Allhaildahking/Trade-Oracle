@@ -60,4 +60,19 @@ def initialize_database() -> None:
         CREATE INDEX IF NOT EXISTS paper_orders_account_idx ON paper_orders(account_id,status);
         CREATE TABLE IF NOT EXISTS portfolio_snapshots(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,snapshot_json TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS options_snapshots(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,snapshot_json TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS strategy_manifests(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          project_id TEXT REFERENCES research_projects(id) ON DELETE SET NULL,
+          manifest_json TEXT NOT NULL,dataset_json TEXT NOT NULL,dataset_sha256 TEXT NOT NULL,
+          manifest_sha256 TEXT NOT NULL,validation_json TEXT NOT NULL,status TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS strategy_manifests_user_idx ON strategy_manifests(user_id,created_at);
+        CREATE TABLE IF NOT EXISTS paper_strategies(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          manifest_id TEXT NOT NULL REFERENCES strategy_manifests(id) ON DELETE RESTRICT,
+          manifest_sha256 TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,
+          UNIQUE(user_id,manifest_id)
+        );
+        CREATE INDEX IF NOT EXISTS paper_strategies_user_idx ON paper_strategies(user_id,created_at);
         """)
