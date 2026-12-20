@@ -358,7 +358,7 @@ def _run_walk_forward(
     }
     overall.update({
         "benchmark": {
-            "name": "equal-weight buy-and-hold universe, gross of costs",
+            "name": "equal-weight buy-and-hold universe, gross of costs; reinitialized each fold",
             "net_return_pct": benchmark["net_return_pct"],
             "annualized_sharpe": benchmark["annualized_sharpe"],
             "max_drawdown_pct": benchmark["max_drawdown_pct"],
@@ -427,6 +427,8 @@ def freeze_and_validate_strategy(
     except importlib.metadata.PackageNotFoundError as exc:
         raise HTTPException(503, "The pinned Vibe-Trading runtime is not installed.") from exc
     created = datetime.now(UTC).isoformat()
+    validation_json = _canonical(validation)
+    validation_sha = _sha256(validation_json)
     manifest = {
         "schema_version": "trade-oracle-factor-strategy/v1",
         "strategy_id": str(uuid.uuid4()),
@@ -461,13 +463,13 @@ def freeze_and_validate_strategy(
             "frequency": "daily",
         },
         "dataset_sha256": dataset_sha,
+        "validation_sha256": validation_sha,
         "runtime": {"package": "vibe-trading-ai", "version": runtime_version},
         "engine": {"name": "Trade Oracle causal factor walk-forward", "version": "1.0.0", "git_sha": __import__("os").getenv("TRADE_ORACLE_GIT_SHA", __import__("os").getenv("GITHUB_SHA", "unknown"))},
     }
     manifest_json = _canonical(manifest)
     manifest_sha = _sha256(manifest_json)
     status = "PAPER_READY" if validation["paper_ready"] else "REJECTED"
-    validation_json = _canonical(validation)
     manifest_id = manifest["strategy_id"]
     with connect() as db:
         db.execute(
@@ -498,6 +500,7 @@ def _read_manifest(row: Any) -> dict[str, Any]:
     manifest = json.loads(manifest_json)
     validation = json.loads(row["validation_json"])
     dataset_valid = dataset_valid and manifest.get("dataset_sha256") == row["dataset_sha256"]
+    validation_valid = _sha256(row["validation_json"]) == manifest.get("validation_sha256")
     return {
         "id": row["id"],
         "status": row["status"],
@@ -505,9 +508,9 @@ def _read_manifest(row: Any) -> dict[str, Any]:
         "manifest": manifest,
         "manifest_sha256": row["manifest_sha256"],
         "dataset_sha256": row["dataset_sha256"],
-        "integrity": {"manifest_valid": manifest_valid, "dataset_valid": dataset_valid},
+        "integrity": {"manifest_valid": manifest_valid, "dataset_valid": dataset_valid, "validation_valid": validation_valid},
         "validation": validation,
-        "paper_ready": bool(manifest_valid and dataset_valid and validation.get("paper_ready")),
+        "paper_ready": bool(manifest_valid and dataset_valid and validation_valid and validation.get("paper_ready")),
         "execution_authorized": False,
     }
 
@@ -557,7 +560,7 @@ def promote_to_paper(
         if row is None:
             raise HTTPException(404, "Strategy manifest not found.")
         checked = _read_manifest(row)
-        if not checked["integrity"]["manifest_valid"] or not checked["integrity"]["dataset_valid"]:
+        if not all(checked["integrity"].values()):
             raise HTTPException(409, "Frozen strategy or dataset hash failed integrity verification.")
         if not checked["paper_ready"]:
             raise HTTPException(409, "Strategy did not pass all frozen out-of-sample acceptance gates.")
