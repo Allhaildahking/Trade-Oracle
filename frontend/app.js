@@ -180,6 +180,7 @@ $("factorValidationForm").addEventListener("submit",async e=>{
    folds:Number($("wfFolds").value),
    rebalance_every:Number($("wfRebalance").value),
    starting_capital:Number($("wfCapital").value),
+   annualization_bars:Number($("wfAnnualization").value),
    costs:{
     commission_bps_per_side:Number($("wfCommission").value),
     spread_bps_per_side:Number($("wfSpread").value),
