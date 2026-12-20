@@ -71,6 +71,9 @@ def _payload(data):
         "test_bars": 20,
         "folds": 2,
         "starting_capital": 10000,
+        "base_currency": "USD",
+        "price_basis": "split_adjusted",
+        "currency_consistency_confirmed": True,
         "costs": {
             "commission_bps_per_side": 1,
             "spread_bps_per_side": 1,
