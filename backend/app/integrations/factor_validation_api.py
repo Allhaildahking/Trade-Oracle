@@ -292,14 +292,12 @@ def _run_walk_forward(
                         transaction_cost += amount
                     fold_turnover += delta
                     total_turnover += delta
-                equity_before_cost = equity
                 equity -= transaction_cost
                 if equity <= 0:
                     raise ValueError("transaction costs exhausted strategy equity")
                 fold_rebalances += 1
                 total_rebalances += 1
-                cost_equity_ratio = equity_before_cost / equity
-                current_weights = {symbol: weight * cost_equity_ratio for symbol, weight in target.items()}
+                current_weights = target
                 last_rebalance = index
 
             # Signal uses data through today's close; orders fill at tomorrow's
