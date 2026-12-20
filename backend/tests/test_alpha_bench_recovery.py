@@ -20,7 +20,9 @@ def test_restart_marks_queued_and_running_benchmarks_failed(tmp_path, monkeypatc
     with connect() as db:
         for job_id, status in ((queued_id, "queued"), (running_id, "running")):
             db.execute(
-                "INSERT INTO vibe_research_jobs(id,user_id,kind,config_json,status,created_at) VALUES(?,?,?,?,?,?)",
+                """INSERT INTO vibe_research_jobs
+                (id,user_id,kind,config_json,status,created_at)
+                VALUES(?,?,?,?,?,?)""",
                 (job_id, user["id"], "alpha_bench", "{}", status, "2026-12-20T00:00:00+00:00"),
             )
 
