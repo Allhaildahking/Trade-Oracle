@@ -75,4 +75,20 @@ def initialize_database() -> None:
           UNIQUE(user_id,manifest_id)
         );
         CREATE INDEX IF NOT EXISTS paper_strategies_user_idx ON paper_strategies(user_id,created_at);
+        CREATE TABLE IF NOT EXISTS paper_strategy_accounts(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          paper_strategy_id TEXT NOT NULL REFERENCES paper_strategies(id) ON DELETE CASCADE,
+          account_id TEXT NOT NULL REFERENCES paper_accounts(id) ON DELETE CASCADE,
+          state_json TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,
+          UNIQUE(paper_strategy_id),UNIQUE(user_id,paper_strategy_id)
+        );
+        CREATE TABLE IF NOT EXISTS paper_strategy_fills(
+          id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          paper_strategy_id TEXT NOT NULL REFERENCES paper_strategies(id) ON DELETE CASCADE,
+          account_id TEXT NOT NULL REFERENCES paper_accounts(id) ON DELETE CASCADE,
+          symbol TEXT NOT NULL,side TEXT NOT NULL,quantity TEXT NOT NULL,fill_price TEXT NOT NULL,
+          notional TEXT NOT NULL,fee TEXT NOT NULL,fill_type TEXT NOT NULL,filled_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS paper_strategy_fills_user_idx
+          ON paper_strategy_fills(user_id,paper_strategy_id,filled_at);
         """)

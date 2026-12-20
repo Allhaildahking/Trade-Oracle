@@ -19,6 +19,7 @@ from app.integrations.alpha_bench_api import mark_interrupted_jobs, router as al
 from app.integrations.factor_portfolio_api import router as factor_portfolio_router
 from app.integrations.factor_validation_api import paper_router as paper_strategy_router, router as factor_validation_router
 from app.integrations.market_data_api import router as market_data_router
+from app.integrations.paper_strategy_monitor_api import router as paper_strategy_monitor_router
 from app.paper.api import router as paper_router
 from app.auth import authenticate,create_user,issue_session,revoke_session,verify_password
 from app.core.config import settings
@@ -31,6 +32,7 @@ app.include_router(alpha_bench_router)
 app.include_router(factor_portfolio_router)
 app.include_router(factor_validation_router)
 app.include_router(paper_strategy_router)
+app.include_router(paper_strategy_monitor_router)
 app.include_router(market_data_router)
 app.include_router(agents_router)
 app.include_router(analytics_router)

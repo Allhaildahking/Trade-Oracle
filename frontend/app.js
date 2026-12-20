@@ -37,9 +37,45 @@ async function loadPaper(){
   const selected=$("paperAccount").value;
   $("paperAccount").innerHTML="<option value=''>Choose account</option>"+d.items.map(x=>"<option value='"+escapeHtml(x.id)+"'>"+escapeHtml(x.name)+" · "+escapeHtml(x.currency)+"</option>").join("");
   if(d.items.some(x=>x.id===selected))$("paperAccount").value=selected;
+  const strategyAccount=$("strategyAccountSelect").value;
+  $("strategyAccountSelect").innerHTML="<option value=''>Choose paper account</option>"+d.items.map(x=>"<option value='"+escapeHtml(x.id)+"'>"+escapeHtml(x.name)+" · "+escapeHtml(x.currency)+"</option>").join("");
+  if(d.items.some(x=>x.id===strategyAccount))$("strategyAccountSelect").value=strategyAccount;
   loadPaperOrders();
+  loadPaperStrategies();
  }catch(err){notify(err.message)}
 }
+async function loadPaperStrategies(){
+ try{
+  const d=await api("/paper/strategies");
+  const select=$("paperStrategySelect");const selected=select.value;
+  select.innerHTML="<option value=''>Choose promoted strategy</option>"+d.items.map(x=>"<option value='"+escapeHtml(x.id)+"'>"+escapeHtml(x.id.slice(0,8))+" · "+escapeHtml(x.status)+"</option>").join("");
+  if(d.items.some(x=>x.id===selected))select.value=selected;
+ }catch(err){notify(err.message)}
+}
+async function refreshStrategyMonitor(){
+ const id=$("paperStrategySelect").value;if(!id)return;
+ try{
+  const d=await api("/paper/strategies/"+encodeURIComponent(id)+"/monitor");
+  const state=d.state;
+  $("paperStrategyMonitor").innerHTML="<article class='workspace-item'><strong>SIMULATED ONLY · "+escapeHtml(d.account_name)+"</strong><p>Equity: "+escapeHtml(state.equity)+" "+escapeHtml(d.currency)+" · Cash: "+escapeHtml(state.cash)+" · Processed bars: "+state.processed_bars+" · Fees: "+escapeHtml(state.fees_paid)+"</p><p>Last bar: "+escapeHtml(state.last_processed_date)+"</p><details><summary>Positions & recent simulated fills</summary><pre>"+escapeHtml(JSON.stringify({positions:state.positions,fills:d.fills},null,2))+"</pre></details><small>Broker connected: no · Live execution: disabled</small></article>";
+ }catch(err){$("paperStrategyMonitor").textContent=err.message}
+}
+$("attachPaperStrategy").addEventListener("click",async()=>{
+ const strategy=$("paperStrategySelect").value,account=$("strategyAccountSelect").value;
+ if(!strategy||!account){notify("Choose a promoted strategy and paper account.");return}
+ try{const result=await api("/paper/strategies/"+encodeURIComponent(strategy)+"/account",{method:"POST",body:JSON.stringify({account_id:account})});notify("Strategy attached. Simulated monitoring is ready.");await refreshStrategyMonitor()}catch(err){notify(err.message)}
+});
+$("runStrategyMonitor").addEventListener("click",async()=>{
+ const strategy=$("paperStrategySelect").value;if(!strategy){notify("Choose a promoted strategy.");return}
+ try{
+  const data=JSON.parse($("strategyMonitorData").value);
+  const result=await api("/paper/strategies/"+encodeURIComponent(strategy)+"/monitor",{method:"POST",body:JSON.stringify({data})});
+  $("paperStrategyMonitor").innerHTML="<article class='workspace-item'><strong>Processed "+result.processed_bars+" daily bars · "+result.fills.length+" simulated fills</strong><pre>"+escapeHtml(JSON.stringify({fills:result.fills,equity_marks:result.equity_marks,state:result.state},null,2))+"</pre><small>Simulated only · Broker disconnected · Live execution disabled</small></article>";
+  $("strategyMonitorData").value="";notify("New bars processed. Simulated fills recorded.");
+ }catch(err){notify(err instanceof SyntaxError?"Market bars must be valid JSON.":err.message)}
+});
+$("refreshStrategyMonitor").addEventListener("click",refreshStrategyMonitor);
+$("paperStrategySelect").addEventListener("change",refreshStrategyMonitor);
 async function loadPaperOrders(){
  try{
   const d=await api("/paper/orders");
@@ -216,7 +252,10 @@ $("factorValidationResult").addEventListener("click",async e=>{
  try{
   const result=await api("/research/factor-strategies/"+encodeURIComponent(button.dataset.promoteManifest)+"/promote-to-paper",{method:"POST"});
   button.textContent="Ready for paper · "+result.id;
-  notify("Paper strategy record created. No orders were placed.");
+  notify("Paper strategy record created. Attach it to an account in Paper trading.");
+  await loadPaperStrategies();
+  navigate("paper");
+  $("paperStrategySelect").value=result.id;
  }catch(err){button.disabled=false;notify(err.message)}
 });
 $("factorPortfolioForm").addEventListener("submit",async e=>{

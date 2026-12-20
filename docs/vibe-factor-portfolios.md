@@ -182,8 +182,29 @@ Endpoints:
 - `GET /api/v1/paper/strategies` — list paper-ready strategy records.
 
 Promotion is a deliberate, separate action. It creates no orders and does not
-enable broker execution. Existing paper fills remain simulated/manual; the
-manifest is a controlled handoff for the next paper-execution integration.
+enable broker execution. A promoted strategy can then be attached to one
+same-currency paper account with `POST /api/v1/paper/strategies/{id}/account`.
+The attachment seeds a separate strategy ledger from that account's starting
+balance; it does not take over the account's manual paper orders.
+
+Submit new daily OHLCV bars for every frozen universe symbol to
+`POST /api/v1/paper/strategies/{id}/monitor`. The service merges those bars with
+the frozen history, rejects stale/duplicate dates, and processes each new date
+chronologically. For each rebalance date, it computes factor scores using data
+through the previous close, then simulates the rebalance at the current session
+open. It marks positions at the current close, charges the frozen commission,
+spread, slippage, volume-scaled impact and daily short-borrow assumptions, and
+rejects orders above the prior-session volume participation cap. Gross target
+exposure is capped at 1.0x. The current state and latest 200 fills are available
+from `GET /api/v1/paper/strategies/{id}/monitor`.
+
+The automated strategy ledger is separate from manual paper orders because
+factor portfolios do not define stop-loss or take-profit levels. It therefore
+does not pretend to satisfy the manual ticket's 1% stop-distance risk rule.
+There is no live quote polling or background scheduler in this integration:
+the authenticated client must submit new daily bars. It does not connect to a
+broker, route orders, or authorize live execution. These are simulated fills
+only, and they are not evidence of executable liquidity or profitability.
 
 This implementation is a causal, cost-aware strategy replay. It is not the
 upstream Vibe-Trading `walk_forward_analysis` helper, which summarizes windows
