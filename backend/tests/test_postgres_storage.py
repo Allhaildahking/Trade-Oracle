@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import uuid
 
-import pytest
 from fastapi.security import HTTPAuthorizationCredentials
+
+import pytest
 
 from app.auth import authenticate, create_user, issue_session, revoke_session
 from app.storage import connect, initialize_database, is_integrity_error
