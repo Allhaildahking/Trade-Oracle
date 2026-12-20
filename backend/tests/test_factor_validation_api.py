@@ -244,7 +244,8 @@ def test_frozen_strategy_artifacts_are_downloadable_and_integrity_checked(tmp_pa
         assert manifest.status_code == 200
         assert manifest.headers["content-type"].startswith("application/json")
         assert "attachment" in manifest.headers["content-disposition"]
-        assert manifest.json()["dataset_sha256"] == created.json()["dataset_sha256"]
+        assert manifest.json()["manifest"]["dataset_sha256"] == created.json()["dataset_sha256"]
+        assert manifest.json()["manifest_sha256"] == created.json()["manifest_sha256"]
 
         validation = client.get(
             f"/api/v1/research/factor-strategies/{manifest_id}/export/validation",
@@ -302,6 +303,7 @@ def test_frozen_strategy_import_restores_manifest_dataset_and_validation(tmp_pat
             headers=headers,
             json={
                 "manifest": result["manifest"],
+                "manifest_sha256": result["manifest_sha256"],
                 "dataset_csv": output.getvalue(),
                 "validation": result["validation"],
             },
@@ -354,6 +356,7 @@ def test_frozen_strategy_import_rejects_modified_ohlcv_csv(tmp_path, monkeypatch
             headers=headers,
             json={
                 "manifest": result["manifest"],
+                "manifest_sha256": result["manifest_sha256"],
                 "dataset_csv": output.getvalue(),
                 "validation": result["validation"],
             },
