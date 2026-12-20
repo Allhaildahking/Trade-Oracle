@@ -94,6 +94,93 @@ equal-weight targets. Long-only uses a 100% gross budget; long/short allocates
 No fees, slippage, borrow costs or market impact are included. This is a
 construction snapshot, not a backtest or evidence of profitability.
 
+## Freeze and cost-aware walk-forward validation
+
+Authenticated endpoint:
+
+`POST /api/v1/research/factor-strategies`
+
+This is a separate validation step after constructing a research portfolio. It
+accepts the fixed Alpha Zoo factor IDs and weights, portfolio selection and
+optimizer rules, aligned daily OHLCV, expanding warm-up length, non-overlapping
+out-of-sample fold lengths, rebalance cadence, starting capital, a complete
+cost model and explicit acceptance gates.
+
+The evaluator does not search for or tune factor parameters. It holds the
+strategy definition fixed, recomputes each factor signal using only data
+available through that signal date, and sizes the portfolio using the
+upstream equal-volatility optimizer's strictly prior return window. A signal
+formed after a daily close is filled at the next session open; measured returns
+run next-open to following-open. This avoids assuming that a strategy can see
+the closing price and still fill at that same close.
+
+### Frozen execution-cost model
+
+Every rebalance charges costs on the absolute change in signed portfolio
+weights (a long-to-short reversal therefore pays for both closing and opening):
+
+- Commission, spread and slippage: configured basis points per side.
+- Market impact: configured maximum basis points per side, scaled by the
+  square root of estimated participation relative to the configured cap.
+- Liquidity: estimated order participation uses prior-session close × volume.
+  A trade above the maximum participation percentage rejects the run; it is
+  not silently assumed to fill.
+- Short borrow: annual borrow basis points accrued daily on short exposure.
+
+Defaults are non-zero: 2 bps commission, 3 bps spread, 5 bps slippage, 10 bps
+market impact, 300 bps annual borrow and a 1% maximum participation rate.
+They are assumptions, not broker quotes. The manifest stores the exact
+assumptions and the report separates each cost component.
+
+### Validation design and gates
+
+Default validation uses 252 warm-up bars followed by three sequential
+63-session test folds, rebalancing every five sessions. The strategy is
+reinitialized to cash at the start of each fold. The benchmark is an
+equal-weight buy-and-hold universe, gross of costs and reinitialized per fold.
+
+The default acceptance gates require:
+- Net out-of-sample return ≥ 0%.
+- Annualized out-of-sample Sharpe ≥ 0.5.
+- Maximum out-of-sample drawdown ≤ 25%.
+- Daily-return profit factor ≥ 1.05.
+- At least 60% of test folds with positive net returns.
+
+The report includes each fold's date range and metrics, net returns, CAGR,
+Sharpe, drawdown, profit factor, positive-day ratio, benchmark comparison,
+turnover, rebalance count, cost breakdown, and gate-by-gate pass/fail. Passing
+these configurable gates means only that the frozen strategy met these
+predeclared historical criteria. It is not evidence of future profitability.
+
+### Immutable manifest and paper promotion
+
+A successful run creates an immutable strategy manifest containing the
+strategy rules, optimizer, rebalance cadence, all cost assumptions, fold
+design, acceptance gates, universe, date calendar, Vibe-Trading runtime
+version, engine revision, and SHA-256 hashes for the exact normalized OHLCV
+dataset and validation report. The dataset itself is retained with the
+manifest. Read endpoints recalculate the hashes; a mismatch blocks paper
+promotion.
+
+Endpoints:
+
+- `GET /api/v1/research/factor-strategies` — list frozen strategies.
+- `GET /api/v1/research/factor-strategies/{id}` — inspect manifest, validation
+  evidence and integrity status.
+- `POST /api/v1/research/factor-strategies/{id}/promote-to-paper` — create a
+  paper-strategy record only when every frozen gate passes and all hashes
+  verify.
+- `GET /api/v1/paper/strategies` — list paper-ready strategy records.
+
+Promotion is a deliberate, separate action. It creates no orders and does not
+enable broker execution. Existing paper fills remain simulated/manual; the
+manifest is a controlled handoff for the next paper-execution integration.
+
+This implementation is a causal, cost-aware strategy replay. It is not the
+upstream Vibe-Trading `walk_forward_analysis` helper, which summarizes windows
+from an already completed backtest rather than independently executing a
+frozen strategy through new chronological folds.
+
 ## Security and data boundaries
 
 - Factor IDs are validated and loaded only from the installed, bundled registry.
