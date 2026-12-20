@@ -313,9 +313,20 @@ $("strategyImportResult").addEventListener("click",async e=>{
 });
 $("factorPortfolioForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const button=e.target.querySelector("button");button.disabled=true;button.textContent="Building portfolio…";
+ const button=e.target.querySelector("button");button.disabled=true;button.textContent="Fetching data & building…";
  try{
-  const data=JSON.parse($("factorData").value);
+  // Fetch OHLCV through the authenticated backend provider registry. No manual JSON paste.
+  const marketPayload={
+   market:$("marketType").value,
+   symbols:$("marketSymbols").value.split(",").map(x=>x.trim()).filter(Boolean),
+   start_date:$("marketStart").value,
+   end_date:$("marketEnd").value,
+   source:$("marketSource").value
+  };
+  const market=await api("/research/market-data",{method:"POST",body:JSON.stringify(marketPayload)});
+  const data=market.data;
+  $("factorData").value=JSON.stringify(data,null,2);
+  $("marketDataStatus").innerHTML="<article class='workspace-item'><strong>"+escapeHtml(market.provider)+" · "+market.bar_count+" daily bars fetched</strong><p>"+escapeHtml(Object.keys(data).join(", "))+"</p></article>";
   const payload={
    factor_ids:$("factorIds").value.split(",").map(x=>x.trim()).filter(Boolean),
    data,
@@ -327,9 +338,9 @@ $("factorPortfolioForm").addEventListener("submit",async e=>{
    project_id:$("factorProjectId").value.trim()||null
   };
   const saved=await api("/research/factor-portfolios",{method:"POST",body:JSON.stringify(payload)});
-  $("factorPortfolioResult").innerHTML="<article class='workspace-item'><strong>Factor portfolio constructed · "+escapeHtml(saved.result.as_of)+"</strong><pre>"+escapeHtml(JSON.stringify(saved.result,null,2))+"</pre><small>Saved research artifact "+escapeHtml(saved.id)+" · Targets only; no orders placed.</small></article>";
-  await loadWorkspace();notify("Factor portfolio built and saved.");
- }catch(err){notify(err instanceof SyntaxError?"Factor portfolio data must be valid JSON.":err.message)}
+  $("factorPortfolioResult").innerHTML="<article class='workspace-item'><strong>Factor portfolio constructed · "+escapeHtml(saved.result.as_of)+"</strong><p>Data source: "+escapeHtml(market.provider)+" · "+market.bar_count+" daily bars</p><pre>"+escapeHtml(JSON.stringify(saved.result,null,2))+"</pre><small>Saved research artifact "+escapeHtml(saved.id)+" · Targets only; no orders placed.</small></article>";
+  await loadWorkspace();notify("Market data fetched and factor portfolio built. No orders placed.");
+ }catch(err){notify(err.message);$("factorPortfolioResult").textContent=err.message}
  finally{button.disabled=false;button.textContent="Build factor portfolio"}
 });
 async function boot(){if(!state.token){showAuth();return}try{state.user=await api("/auth/me");showApp()}catch(_){state.token="";sessionStorage.removeItem("oracle_token");showAuth()}}
