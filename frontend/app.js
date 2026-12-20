@@ -184,6 +184,7 @@ $("factorValidationForm").addEventListener("submit",async e=>{
    base_currency:$("wfCurrency").value.trim().toUpperCase(),
    price_basis:$("wfPriceBasis").value,
    currency_consistency_confirmed:$("wfCurrencyConfirmed").checked,
+   point_in_time_universe_confirmed:$("wfUniverseConfirmed").checked,
    costs:{
     commission_bps_per_side:Number($("wfCommission").value),
     spread_bps_per_side:Number($("wfSpread").value),
