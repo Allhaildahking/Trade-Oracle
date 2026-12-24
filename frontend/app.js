@@ -31,6 +31,8 @@ $("navBackdrop").addEventListener("click",closeMobileNav);
 $("navigation").addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b){navigate(b.dataset.view);closeMobileNav()}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMobileNav()});
 window.addEventListener("resize",()=>{if(window.innerWidth>760)closeMobileNav()});
+document.addEventListener("focusin",e=>{if(e.target.matches("input,textarea,select"))document.body.classList.add("keyboard-open")});
+document.addEventListener("focusout",()=>{window.setTimeout(()=>{if(!document.activeElement?.matches("input,textarea,select"))document.body.classList.remove("keyboard-open")},0)});
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go)));
 $("mobileTabBar").addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b){navigate(b.dataset.view);closeMobileNav();return}if(e.target.closest("#mobileMoreTab")){$("mobileNavToggle").click()}});
 function card(module){const labels={available:"READY",not_configured:"NOT CONFIGURED",restricted:"LOCKED",engine_available_api_pending:"ENGINE READY · API PENDING",storage_ready_simulator_pending:"STORAGE READY · SIMULATOR PENDING",storage_ready_analytics_pending:"STORAGE READY · ANALYTICS PENDING",storage_ready_pricing_pending:"STORAGE READY · PRICING PENDING"};return "<article class='module-card'><div class='eyebrow'>"+escapeHtml(module.id)+"</div><strong>"+escapeHtml(module.name)+"</strong><span class='tag "+(module.status==="available"?"safe":"neutral")+"'>"+escapeHtml(labels[module.status]||module.status.toUpperCase())+"</span></article>"}
