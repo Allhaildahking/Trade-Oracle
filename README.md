@@ -2,7 +2,7 @@
 
 A Python-based forex market-analysis engine with a deterministic trade-validation pipeline.
 
-Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It can produce analysis and reports and includes an optional **MT5 demo-only execution path**.
+Trade Oracle combines multi-timeframe price analysis, market structure, liquidity conditions, fundamental context, and risk checks to assess trade candidates. It can produce analysis and reports and includes an optional **MT5 demo-only execution path**
 
 ## Current status
 
