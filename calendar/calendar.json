@@ -1,183 +1,113 @@
 [
  {
-  "currency": "AUD",
-  "impact": "yellow",
-  "event": "Private Sector Credit m/m",
-  "actual": "",
-  "forecast": "0.4%",
-  "previous": "0.4%",
-  "datetime_utc": "2026-12-21T00:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "CNY",
-  "impact": "yellow",
-  "event": "1-y Loan Prime Rate",
-  "actual": "",
-  "forecast": "3.00%",
-  "previous": "3.00%",
-  "datetime_utc": "2026-12-21T01:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "CNY",
-  "impact": "yellow",
-  "event": "5-y Loan Prime Rate",
-  "actual": "",
-  "forecast": "3.50%",
-  "previous": "3.50%",
-  "datetime_utc": "2026-12-21T01:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
   "currency": "NZD",
-  "impact": "yellow",
-  "event": "Credit Card Spending y/y",
-  "actual": "",
-  "forecast": "",
-  "previous": "5.0%",
-  "datetime_utc": "2026-12-21T02:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "EUR",
-  "impact": "yellow",
-  "event": "German Buba Monthly Report",
+  "impact": "gray",
+  "event": "Bank Holiday",
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-21T11:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "GBP",
-  "impact": "yellow",
-  "event": "CBI Realized Sales",
-  "actual": "",
-  "forecast": "8",
-  "previous": "9",
-  "datetime_utc": "2026-12-21T11:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "EUR",
-  "impact": "yellow",
-  "event": "Consumer Confidence",
-  "actual": "",
-  "forecast": "-17",
-  "previous": "-17",
-  "datetime_utc": "2026-12-21T15:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-27T20:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "AUD",
-  "impact": "yellow",
-  "event": "Monetary Policy Meeting Minutes",
+  "impact": "gray",
+  "event": "Bank Holiday",
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-22T00:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-27T21:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "JPY",
   "impact": "yellow",
-  "event": "BOJ Core CPI y/y",
+  "event": "BOJ Summary of Opinions",
   "actual": "",
   "forecast": "",
-  "previous": "2.3%",
-  "datetime_utc": "2026-12-22T05:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "previous": "",
+  "datetime_utc": "2026-12-27T23:50:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "JPY",
+  "impact": "yellow",
+  "event": "Prelim Industrial Production m/m",
+  "actual": "",
+  "forecast": "1.3%",
+  "previous": "-1.6%",
+  "datetime_utc": "2026-12-27T23:50:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "JPY",
+  "impact": "yellow",
+  "event": "Retail Sales y/y",
+  "actual": "",
+  "forecast": "2.7%",
+  "previous": "3.6%",
+  "datetime_utc": "2026-12-27T23:50:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "GBP",
-  "impact": "yellow",
-  "event": "Current Account",
-  "actual": "",
-  "forecast": "-20.1B",
-  "previous": "-19.9B",
-  "datetime_utc": "2026-12-22T07:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "GBP",
-  "impact": "yellow",
-  "event": "Final GDP q/q",
-  "actual": "",
-  "forecast": "0.7%",
-  "previous": "0.7%",
-  "datetime_utc": "2026-12-22T07:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "GBP",
-  "impact": "yellow",
-  "event": "Public Sector Net Borrowing",
-  "actual": "",
-  "forecast": "10.9B",
-  "previous": "17.0B",
-  "datetime_utc": "2026-12-22T07:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "GBP",
-  "impact": "yellow",
-  "event": "Revised Business Investment q/q",
-  "actual": "",
-  "forecast": "0.4%",
-  "previous": "0.4%",
-  "datetime_utc": "2026-12-22T07:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "yellow",
-  "event": "ADP Weekly Employment Change",
+  "impact": "gray",
+  "event": "Bank Holiday",
   "actual": "",
   "forecast": "",
-  "previous": "1.3K",
-  "datetime_utc": "2026-12-22T13:15:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "previous": "",
+  "datetime_utc": "2026-12-28T08:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "CAD",
-  "impact": "yellow",
-  "event": "NHPI m/m",
-  "actual": "",
-  "forecast": "-0.1%",
-  "previous": "-0.2%",
-  "datetime_utc": "2026-12-22T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "CNY",
-  "impact": "yellow",
-  "event": "CB Leading Index m/m",
+  "impact": "gray",
+  "event": "Bank Holiday",
   "actual": "",
   "forecast": "",
-  "previous": "-0.3%",
-  "datetime_utc": "2026-12-22T14:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "orange",
-  "event": "CB Consumer Confidence",
-  "actual": "",
-  "forecast": "101.6",
-  "previous": "103.3",
-  "datetime_utc": "2026-12-22T15:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "previous": "",
+  "datetime_utc": "2026-12-28T13:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "USD",
   "impact": "yellow",
-  "event": "Richmond Manufacturing Index",
+  "event": "Goods Trade Balance",
   "actual": "",
-  "forecast": "4",
-  "previous": "3",
-  "datetime_utc": "2026-12-22T15:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "-145.7B",
+  "previous": "-149.5B",
+  "datetime_utc": "2026-12-28T13:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "USD",
+  "impact": "yellow",
+  "event": "Prelim Wholesale Inventories m/m",
+  "actual": "",
+  "forecast": "0.5%",
+  "previous": "0.9%",
+  "datetime_utc": "2026-12-28T13:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "USD",
+  "impact": "yellow",
+  "event": "HPI m/m",
+  "actual": "",
+  "forecast": "0.1%",
+  "previous": "0.0%",
+  "datetime_utc": "2026-12-29T14:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "USD",
+  "impact": "yellow",
+  "event": "S&P/CS Composite-20 HPI y/y",
+  "actual": "",
+  "forecast": "2.4%",
+  "previous": "2.6%",
+  "datetime_utc": "2026-12-29T14:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "USD",
@@ -186,188 +116,118 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-22T21:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-29T21:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
-  "currency": "JPY",
+  "currency": "GBP",
   "impact": "yellow",
-  "event": "Monetary Policy Meeting Minutes",
+  "event": "Nationwide HPI m/m",
   "actual": "",
   "forecast": "",
-  "previous": "",
-  "datetime_utc": "2026-12-22T23:50:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "EUR",
-  "impact": "yellow",
-  "event": "German Import Prices m/m",
-  "actual": "",
-  "forecast": "-0.4%",
-  "previous": "1.8%",
-  "datetime_utc": "2026-12-23T07:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "previous": "-0.2%",
+  "datetime_utc": "2026-12-30T07:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "CHF",
   "impact": "yellow",
-  "event": "UBS Economic Expectations",
+  "event": "KOF Economic Barometer",
   "actual": "",
-  "forecast": "",
-  "previous": "2.3",
-  "datetime_utc": "2026-12-23T09:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "105.6",
+  "previous": "106.1",
+  "datetime_utc": "2026-12-30T08:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
-  "currency": "CAD",
-  "impact": "red",
-  "event": "GDP m/m",
+  "currency": "EUR",
+  "impact": "yellow",
+  "event": "Spanish Flash CPI y/y",
   "actual": "",
-  "forecast": "0.2%",
-  "previous": "-0.3%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "3.7%",
+  "previous": "4.1%",
+  "datetime_utc": "2026-12-30T08:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
-  "currency": "USD",
-  "impact": "red",
-  "event": "Core PCE Price Index m/m",
+  "currency": "EUR",
+  "impact": "yellow",
+  "event": "M3 Money Supply y/y",
   "actual": "",
-  "forecast": "0.2%",
-  "previous": "0.3%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "3.5%",
+  "previous": "3.6%",
+  "datetime_utc": "2026-12-30T09:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
-  "currency": "USD",
-  "impact": "red",
-  "event": "Final GDP q/q",
+  "currency": "EUR",
+  "impact": "yellow",
+  "event": "Private Loans y/y",
   "actual": "",
-  "forecast": "4.3%",
-  "previous": "4.3%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "orange",
-  "event": "Final GDP Price Index q/q",
-  "actual": "",
-  "forecast": "1.9%",
-  "previous": "1.9%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "3.1%",
+  "previous": "3.1%",
+  "datetime_utc": "2026-12-30T09:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "USD",
   "impact": "yellow",
-  "event": "Core Durable Goods Orders m/m",
+  "event": "Chicago PMI",
   "actual": "",
-  "forecast": "0.4%",
-  "previous": "0.5%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "yellow",
-  "event": "Durable Goods Orders m/m",
-  "actual": "",
-  "forecast": "-0.7%",
-  "previous": "0.2%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "yellow",
-  "event": "Personal Income m/m",
-  "actual": "",
-  "forecast": "0.3%",
-  "previous": "0.7%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "yellow",
-  "event": "Personal Spending m/m",
-  "actual": "",
-  "forecast": "0.3%",
-  "previous": "0.3%",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "yellow",
-  "event": "Unemployment Claims",
-  "actual": "",
-  "forecast": "190K",
-  "previous": "181K",
-  "datetime_utc": "2026-12-23T13:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "USD",
-  "impact": "yellow",
-  "event": "New Home Sales",
-  "actual": "",
-  "forecast": "655K",
-  "previous": "701K",
-  "datetime_utc": "2026-12-23T15:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "56.1",
+  "previous": "57.4",
+  "datetime_utc": "2026-12-30T14:45:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "USD",
   "impact": "yellow",
   "event": "Crude Oil Inventories",
   "actual": "",
-  "forecast": "-0.9M",
-  "previous": "-2.1M",
-  "datetime_utc": "2026-12-23T15:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "",
+  "previous": "0.8M",
+  "datetime_utc": "2026-12-30T15:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "USD",
-  "impact": "yellow",
-  "event": "Natural Gas Storage",
-  "actual": "",
-  "forecast": "-100B",
-  "previous": "-55B",
-  "datetime_utc": "2026-12-23T17:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "CAD",
-  "impact": "yellow",
-  "event": "BOC Summary of Deliberations",
-  "actual": "",
-  "forecast": "",
-  "previous": "",
-  "datetime_utc": "2026-12-23T18:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "JPY",
-  "impact": "yellow",
-  "event": "SPPI y/y",
-  "actual": "",
-  "forecast": "4.0%",
-  "previous": "4.2%",
-  "datetime_utc": "2026-12-23T23:50:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "JPY",
   "impact": "red",
-  "event": "BOJ Gov Ueda Speaks",
+  "event": "FOMC Meeting Minutes",
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-24T03:44:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-30T19:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "JPY",
+  "impact": "gray",
+  "event": "Bank Holiday",
+  "actual": "",
+  "forecast": "",
+  "previous": "",
+  "datetime_utc": "2026-12-31T00:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "CNY",
+  "impact": "yellow",
+  "event": "Manufacturing PMI",
+  "actual": "",
+  "forecast": "49.3",
+  "previous": "49.4",
+  "datetime_utc": "2026-12-31T01:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "CNY",
+  "impact": "yellow",
+  "event": "Non-Manufacturing PMI",
+  "actual": "",
+  "forecast": "49.7",
+  "previous": "49.7",
+  "datetime_utc": "2026-12-31T01:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "EUR",
@@ -376,8 +236,28 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-24T07:02:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-31T07:02:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "USD",
+  "impact": "yellow",
+  "event": "Unemployment Claims",
+  "actual": "",
+  "forecast": "189K",
+  "previous": "181K",
+  "datetime_utc": "2026-12-31T13:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
+ },
+ {
+  "currency": "USD",
+  "impact": "yellow",
+  "event": "Natural Gas Storage",
+  "actual": "",
+  "forecast": "",
+  "previous": "-101B",
+  "datetime_utc": "2026-12-31T15:30:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "NZD",
@@ -386,8 +266,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-24T20:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-31T20:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "AUD",
@@ -396,38 +276,28 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-24T21:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2026-12-31T21:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "JPY",
-  "impact": "orange",
-  "event": "Tokyo Core CPI y/y",
+  "impact": "gray",
+  "event": "Bank Holiday",
   "actual": "",
-  "forecast": "3.2%",
-  "previous": "2.9%",
-  "datetime_utc": "2026-12-24T23:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "",
+  "previous": "",
+  "datetime_utc": "2027-01-01T00:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
-  "currency": "JPY",
-  "impact": "yellow",
-  "event": "Unemployment Rate",
+  "currency": "CNY",
+  "impact": "gray",
+  "event": "Bank Holiday",
   "actual": "",
-  "forecast": "2.4%",
-  "previous": "2.4%",
-  "datetime_utc": "2026-12-24T23:30:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "JPY",
-  "impact": "yellow",
-  "event": "Housing Starts y/y",
-  "actual": "",
-  "forecast": "0.5%",
-  "previous": "-10.0%",
-  "datetime_utc": "2026-12-25T05:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "forecast": "",
+  "previous": "",
+  "datetime_utc": "2027-01-01T00:01:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "CHF",
@@ -436,8 +306,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T07:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T07:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "EUR",
@@ -446,8 +316,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T07:01:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T07:01:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "EUR",
@@ -456,8 +326,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T07:02:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T07:02:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "EUR",
@@ -466,8 +336,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T07:03:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T07:03:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "GBP",
@@ -476,18 +346,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T08:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
- },
- {
-  "currency": "CNY",
-  "impact": "yellow",
-  "event": "Foreign Direct Investment ytd/y",
-  "actual": "",
-  "forecast": "",
-  "previous": "-2.4%",
-  "datetime_utc": "2026-12-25T09:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T08:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "CAD",
@@ -496,8 +356,8 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T13:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T13:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  },
  {
   "currency": "USD",
@@ -506,7 +366,7 @@
   "actual": "",
   "forecast": "",
   "previous": "",
-  "datetime_utc": "2026-12-25T13:00:00+00:00",
-  "scraped_at": "2026-12-26T21:51:16.545553+00:00"
+  "datetime_utc": "2027-01-01T13:00:00+00:00",
+  "scraped_at": "2026-12-27T05:47:40.442537+00:00"
  }
 ]
