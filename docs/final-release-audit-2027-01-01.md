@@ -10,8 +10,8 @@ Default branch: `main`
 - PR #31 (PostgreSQL and paper-workflow hardening) was merged into
   `integration/vibe-trading-platform` and included in the PR #30 integration.
 - PR #32 (desktop/mobile workspace redesign) is merged into `main`.
-- There are no open pull requests.
-- The current `main` tip at audit time is
+- At the start of this audit there were no open pull requests. The documentation-only audit is now proposed as PR #33; no application-code PR was open.
+- The `main` tip used as the audit baseline is
   `c3267694165140ba345b952c9e8fc42f2b1f042a`; it contains the later
   economic-calendar refresh after the PR #32 merge.
 
